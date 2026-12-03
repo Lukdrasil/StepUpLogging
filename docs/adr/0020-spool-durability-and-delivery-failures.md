@@ -24,13 +24,44 @@ application running by losing audit silently. This ADR rejects every one of them
      reserved under the capacity tracker's own short lock, and the write, fsync and rename run
      outside any gate, so writers overlap in their fsyncs. The cap stays exact because every
      reservation counts against it until its record lands or its write fails.
+   - > **Amended (2026-12-03, group commit):** one fsync now covers many records. A write that
+     finds no fsync in flight is committed at once on its caller's path, alone, exactly as before.
+     The writes that arrive while an fsync runs queue, and the next fsync writes all of them (at
+     most 256) to one group file; then the one after that takes whatever queued meanwhile. One
+     fsync is in flight at a time, so #69's overlapping fsyncs are gone. The guarantee does not
+     change: no `WriteAsync` returns before the fsync that covers its own record, a failed fsync
+     fails every caller in its group, and there is no asynchronous or "fsync later" mode. Why: on
+     btrfs every fsync of a new file also writes the filesystem's log tree, about 80 KB for a
+     2.5 KB record measured on a LUKS-backed btrfs laptop disk, so a host writing one record per
+     request wrote about 85 KB per request and its p99 grew with every other writer on the disk.
+     Measured on that disk with 64 writers over 5 s: 4,990 instead of 20,869 bytes written per
+     record, 51,026 instead of 12,512 records per second, and a p99 of 2.9 ms instead of 19.4 ms;
+     with 200 MB/s of other writes on the disk, a p99 of 4.5 ms instead of 21.5 ms. A lone writer
+     keeps its cost (p99 0.6 ms, one fsync per record).
 
 2. **Records are written to a `.tmp` file and atomically renamed** into place. The drain worker
    sees only complete files; a `.tmp` left by a crash is handled at start-up. A `.tmp` that still parses as a whole envelope is instead promoted to its `.env` name — the directory entry for its rename is not fsynced, so a power loss can revert the rename alone and leave a complete record behind under its old name, and that record was already durable. An unparseable `.tmp` is deleted. Without this, a crash
    mid-write leaves truncated content that the drain worker would treat as a poisoned record.
+   - > **Amended (2026-12-03, group commit):** a group is written the same way, to
+     `{first record's name without .env}.{count}.tmp`, fsynced, and renamed to
+     `{first record's name without .env}.{count}.grp`. At start-up a `.tmp` that parses as one
+     whole envelope is promoted to `.env` as before, one that parses as several whole envelopes is
+     promoted to the `.grp` name for that count, and one that does not parse whole is deleted: no
+     caller in a group is told its record is stored before the whole group is on the device.
 
 3. **One file per record**, named `{createdUtc:yyyyMMddTHHmmssfffffffZ}-{eventId}.env`, so
    lexicographic order is chronological order and two records in the same tick cannot collide.
+   - > **Amended (2026-12-03, group commit):** records committed by one fsync share one `.grp`
+     file: their envelopes, each exactly the bytes its own `.env` file would hold, concatenated with
+     nothing between them. The record count is in the name, so the capacity tally counts a group's
+     records and bytes from a directory listing, and a group whose contents do not match its name
+     is corrupt as a whole. The name sorts by its first record, so the drain still reads oldest
+     first to within one group. The drain delivers each record of a group on its own, with its own
+     bytes, exactly as if it had its own file. A delivered record is marked in memory, and the file
+     is deleted, and its room freed, with the last of its records; a rejected one is copied alone,
+     flushed, to `dead-letter/` under the `.env` name it would have had. A record spooled alone
+     still gets its own `.env`, so spools written by 9.2.0 read unchanged. 9.2.0 does not read
+     `.grp` files: drain the spool before going back to it.
 
 4. **Serialization happens first, inside the sink's `WriteAsync`**, before encryption and before
    touching the disk, and a configurable cap bounds the serialized payload. A value that cannot be
@@ -175,6 +206,11 @@ application running by losing audit silently. This ADR rejects every one of them
   `dead-letter/` by hand. That is the intended trade: a record that never reached the audit store
   must not be something an operator can fail to notice.
 - `dead-letter/` is deliberately not self-cleaning. It is evidence.
+- *Amended (2026-12-03, group commit):* which records of a group were delivered is kept in memory
+  only. After a restart a partly delivered group is delivered again whole, and a record of it that
+  was dead-lettered may be dead-lettered a second time, under a new name. Delivery was
+  at-least-once already and the receiver deduplicates on `eventId`. A crash can also leave a
+  failed group's `.tmp` for the next start-up to promote, as a failed single write could before.
 
 ## Rejected alternatives
 
@@ -188,6 +224,13 @@ application running by losing audit silently. This ADR rejects every one of them
     record rule alone. Sharing one fsync across a window of records (segment files, a changed
     spool format) is deferred as #69 part 3b, to be taken up only if overlapping fsyncs prove not
     to be enough.
+  - > **Amended (2026-12-03):** adopted, see D1. Overlapping fsyncs were not enough: on btrfs
+    each one writes about 80 KB of filesystem metadata, and with a busy disk a host's PAT verify
+    p99 rose to between 36 and 625 ms where the same host on tmpfs measured 2 to 4 ms. There is
+    no time window: a group is what queued during the previous fsync, so a lone writer never
+    waits for company. A write-ahead journal (one appended file, fsynced per group) was also
+    considered; it would change every record's on-disk form and the drain's settle logic, where
+    group files leave a lone record's `.env` as it was.
 - **Retrying a permanently rejected record forever.** What issue #22 originally described. The
   drain runs oldest-first, so one bad record blocks the queue, the spool fills, and at 100 % the
   package starts rejecting new events — a single corrupt record disables auditing everywhere.

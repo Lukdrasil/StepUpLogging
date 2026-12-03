@@ -41,11 +41,11 @@ internal sealed class SpoolCapacity(EncryptedSpoolOptions options)
 
         // Every file here occupies the spool, a `.tmp` included: a write that failed after creating
         // one leaves it behind until the next start-up sweep, and bytes nothing counts are bytes the
-        // cap cannot bound.
+        // cap cannot bound. A group file counts every record it holds, by its name.
         foreach (var file in directory.EnumerateFiles())
         {
             bytes += file.Length;
-            records++;
+            records += SpoolFile.RecordCountOf(file.Name);
         }
 
         return UsageOf(bytes, records);
@@ -128,8 +128,8 @@ internal sealed class SpoolUsageTracker(SpoolCapacity capacity, TimeProvider tim
     /// <summary>Keeps counting a reserved record of <paramref name="bytes"/> whose write failed, since it may have left a <c>.tmp</c> behind.</summary>
     public void Abandon(long bytes) => Update(tally => tally.Abandon(bytes));
 
-    /// <summary>Takes a delivered or dead-lettered record of <paramref name="bytes"/> off the tally, unless a measure overlapped it.</summary>
-    public void Released(int token, long bytes) => Update(tally => tally.Release(bytes, token));
+    /// <summary>Takes <paramref name="records"/> delivered or dead-lettered records of <paramref name="bytes"/> off the tally, unless a measure overlapped it.</summary>
+    public void Released(int token, long bytes, int records = 1) => Update(tally => tally.Release(bytes, records, token));
 
     /// <summary>True when a spool found full was last measured at least <paramref name="interval"/> ago.</summary>
     internal static bool NeedsMeasure(bool isFull, TimeSpan sinceMeasured, TimeSpan interval) =>

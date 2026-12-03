@@ -54,6 +54,15 @@ public class SpoolTallyTests
     }
 
     [Fact]
+    public void Release_GroupOfRecords_TakesEveryRecordInItOffTheDisk()
+    {
+        var tally = ThreeOnDisk.Release(200, records: 2, ThreeOnDisk.Generation);
+
+        Assert.Equal(100, tally.DiskBytes);
+        Assert.Equal(1, tally.DiskRecords);
+    }
+
+    [Fact]
     public void Release_WithATokenTakenBeforeAMeasureBegan_IsIgnored()
     {
         var token = ThreeOnDisk.Generation;

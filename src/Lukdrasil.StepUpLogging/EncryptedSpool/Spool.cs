@@ -24,6 +24,13 @@ internal sealed class Spool
 
     /// <summary>The entries the read in progress handed out and nothing has removed or set aside yet, oldest first.</summary>
     private readonly List<SpoolEntry> _unsettled = [];
+
+    /// <summary>
+    /// Per group file with some but not all of its records settled, those records' paths and bytes.
+    /// In memory only: after a restart the whole group is delivered again, which the receiver's
+    /// deduplication on <c>eventId</c> absorbs (ADR 0020 D7).
+    /// </summary>
+    private readonly Dictionary<string, SettledMembers> _settledMembers = new(StringComparer.Ordinal);
     private readonly Lock _readGate = new();
     private bool _readToEnd;
 
@@ -91,6 +98,11 @@ internal sealed class Spool
         {
             lock (_readGate)
             {
+                if (IsSettledMember(entry))
+                {
+                    continue;
+                }
+
                 if (_unsettled.Count == 0)
                 {
                     _head.Seen(entry.CreatedUtc);
@@ -109,18 +121,38 @@ internal sealed class Spool
         }
     }
 
-    /// <summary>Deletes a record the endpoint confirmed, and frees its room at once.</summary>
+    /// <summary>
+    /// Deletes a record the endpoint confirmed, and frees its room at once. A record of a group file
+    /// is only marked delivered; the file goes, and its room is freed, with the last of its records.
+    /// </summary>
     public void Remove(SpoolEntry entry)
     {
         var releaseToken = _tracker.ReleaseToken;
+        if (entry.GroupPath is { } groupPath)
+        {
+            SettleMember(entry, groupPath, releaseToken);
+            return;
+        }
+
         File.Delete(entry.FilePath);
         Settled(entry, releaseToken);
     }
 
-    /// <summary>Moves a record no retry can deliver into <c>dead-letter/</c>, keeping its name, and returns where it now is.</summary>
+    /// <summary>
+    /// Moves a record no retry can deliver into <c>dead-letter/</c>, keeping its name, and returns
+    /// where it now is. A record of a group file is copied there alone, under the name a file of its
+    /// own would have; the rest of its group stays to be delivered.
+    /// </summary>
     public string SetAside(SpoolEntry entry)
     {
         var releaseToken = _tracker.ReleaseToken;
+        if (entry.GroupPath is { } groupPath)
+        {
+            var kept = _deadLetters.Keep(Path.GetFileName(entry.FilePath), entry.Contents);
+            SettleMember(entry, groupPath, releaseToken);
+            return kept;
+        }
+
         var destination = _deadLetters.Deposit(entry.FilePath);
         Settled(entry, releaseToken);
         return destination;
@@ -149,12 +181,53 @@ internal sealed class Spool
     private void Settled(SpoolEntry entry, int releaseToken)
     {
         // An unreadable file's size is unknown, so it stays counted until a measure finds it gone:
-        // the tally may err high, never low.
+        // the tally may err high, never low. A corrupt group file frees every record its name counts.
         if (!entry.IsUnreadable)
         {
-            _tracker.Released(releaseToken, entry.Contents.Length);
+            _tracker.Released(releaseToken, entry.Contents.Length, SpoolFile.RecordCountOf(entry.FilePath));
         }
 
+        Unwaited(entry);
+    }
+
+    // A group's records free their room together, when the file is deleted: until then its bytes are
+    // still on the disk, and a tally that let them go early would err low.
+    private void SettleMember(SpoolEntry entry, string groupPath, int releaseToken)
+    {
+        SettledMembers settled;
+        lock (_readGate)
+        {
+            settled = _settledMembers.GetValueOrDefault(groupPath) ?? new SettledMembers();
+            settled = settled.With(entry);
+        }
+
+        if (settled.Paths.Count == SpoolFile.RecordCountOf(groupPath))
+        {
+            File.Delete(groupPath);
+            _tracker.Released(releaseToken, settled.Bytes, settled.Paths.Count);
+            lock (_readGate)
+            {
+                _settledMembers.Remove(groupPath);
+            }
+        }
+        else
+        {
+            lock (_readGate)
+            {
+                _settledMembers[groupPath] = settled;
+            }
+        }
+
+        Unwaited(entry);
+    }
+
+    private bool IsSettledMember(SpoolEntry entry) =>
+        entry.GroupPath is { } groupPath
+        && _settledMembers.TryGetValue(groupPath, out var settled)
+        && settled.Paths.Contains(entry.FilePath);
+
+    private void Unwaited(SpoolEntry entry)
+    {
         lock (_readGate)
         {
             _unsettled.Remove(entry);
@@ -176,6 +249,20 @@ internal sealed class Spool
         {
             _head.Cleared();
         }
+    }
+
+    /// <summary>The records of one group file settled so far: their paths, and their bytes together.</summary>
+    private sealed record SettledMembers
+    {
+        public IReadOnlySet<string> Paths { get; private init; } = new HashSet<string>(StringComparer.Ordinal);
+
+        public long Bytes { get; private init; }
+
+        // A record settled twice (the shutdown drain overlapping a cycle) is counted once.
+        public SettledMembers With(SpoolEntry entry) =>
+            Paths.Contains(entry.FilePath)
+                ? this
+                : new() { Paths = new HashSet<string>(Paths, StringComparer.Ordinal) { entry.FilePath }, Bytes = Bytes + entry.Contents.Length };
     }
 
     /// <summary>Room asked for one record: the verdict, and for an admitted record the write that fills the room.</summary>

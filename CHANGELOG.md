@@ -6,6 +6,11 @@ Releases from 1.8.0 onward are recorded here. Entries backfilled from each relea
 `PackageReleaseNotes` and, where those were not updated per release, from the commits between tags.
 Tags before 1.8.0 predate this file.
 
+## [Unreleased]
+
+### Changed
+- The encrypted spool commits concurrent writes as a group: writes that arrive while an fsync runs share the next one, written to one `{first record}.{count}.grp` file. A write that finds no fsync in flight is written alone to its own `.env` file at once, as before. No `WriteAsync` returns before the fsync that covers its record, and a failed fsync fails every write in its group. The drain delivers, dead-letters and counts each record of a group on its own. On btrfs, 64 concurrent writers wrote 5 KB per record instead of 21 KB and saw a p99 of 2.9 ms instead of 19.4 ms. Spools written by 9.2.0 read unchanged; 9.2.0 cannot read a `.grp` file, so drain the spool before downgrading. See ADR 0020 D1 to D3.
+
 ## [9.2.0] - 2026-11-28
 
 ### Added

@@ -4,22 +4,22 @@ using Lukdrasil.StepUpLogging.Audit.EncryptedSpool;
 namespace Lukdrasil.StepUpLogging.Benchmarks;
 
 /// <summary>
-/// Durable writes per second with one writer and with eight (issue #69). Every write ends in an
-/// fsync, so what this shows is whether concurrent writers overlap in it or queue behind each
-/// other. The spool lives under the build output, or <see cref="SpoolBenchmarkSupport.SpoolRootVariable"/>
+/// Durable writes per second with one, eight and 64 writers (ADR 0020 D1). Every write is covered
+/// by an fsync, so what this shows is how far concurrent writers share one: a lone writer pays a
+/// whole fsync per record, and the cost per record should fall as writers are added. The spool lives under the build output, or <see cref="SpoolBenchmarkSupport.SpoolRootVariable"/>
 /// when set — never on a RAM disk, where there is no fsync to wait for.
 /// </summary>
 [MemoryDiagnoser]
 [BenchmarkCategory("Disk")]
 public class DurableWriteBenchmarks
 {
-    private const int RecordCount = 64;
+    private const int RecordCount = 256;
 
     private string _spoolDirectory = null!;
     private EncryptedSpoolAuditSink _sink = null!;
 
     /// <summary>How many writers share the records between them.</summary>
-    [Params(1, 8)]
+    [Params(1, 8, 64)]
     public int Writers { get; set; }
 
     /// <summary>Opens a sink over a spool no cap can fill during the run.</summary>

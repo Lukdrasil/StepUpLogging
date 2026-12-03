@@ -23,8 +23,16 @@ internal sealed record SpoolEntry(string FilePath, SpoolEnvelope? Envelope, Spoo
     /// <summary>When the record was created: the envelope's instant, or for a faulted entry the one in its file name, which is <see langword="null"/> for a foreign name.</summary>
     public DateTimeOffset? CreatedUtc => Envelope?.CreatedUtc ?? SpoolFile.CreatedUtcOrNull(FilePath);
 
-    /// <summary>The file's exact bytes, set for every entry that could be read (readable or corrupt), empty for an unreadable one.</summary>
+    /// <summary>The record's exact bytes, set for every entry that could be read (readable or corrupt), empty for an unreadable one.</summary>
     public byte[] Contents { get; init; } = [];
+
+    /// <summary>
+    /// For a record read from a group file, the path of that file, and <see cref="FilePath"/> is the
+    /// path the record would have in a file of its own: the name it is known by in logs, traces and
+    /// <c>dead-letter/</c>. <see langword="null"/> for a record in its own file and for a faulted entry,
+    /// which always stands for a whole file.
+    /// </summary>
+    public string? GroupPath { get; init; }
 }
 
 /// <summary>Why a <see cref="SpoolEntry"/> could not be read as an envelope.</summary>
@@ -43,7 +51,8 @@ internal enum SpoolReadFault
 
 /// <summary>
 /// Reads the spool directory oldest first. Files still being written carry the <c>.tmp</c>
-/// extension and are invisible here, so a record is only ever read whole (ADR 0020 D2).
+/// extension and are invisible here, so a record is only ever read whole (ADR 0020 D2). A group
+/// file yields one entry per record in it (ADR 0020 D3 as amended).
 /// </summary>
 internal sealed class SpoolReader(string spoolDirectory)
 {
@@ -63,20 +72,20 @@ internal sealed class SpoolReader(string spoolDirectory)
         }
 
         var paths = Directory
-            .EnumerateFiles(spoolDirectory, $"*{SpoolFile.EnvelopeExtension}")
+            .EnumerateFiles(spoolDirectory)
+            .Where(SpoolFile.IsSpooled)
             .OrderBy(Path.GetFileName, StringComparer.Ordinal);
 
         foreach (var path in paths)
         {
-            var entry = ReadEntryOrNull(path);
-            if (entry is not null)
+            foreach (var entry in ReadEntries(path))
             {
                 yield return entry;
             }
         }
     }
 
-    private static SpoolEntry? ReadEntryOrNull(string path)
+    private IEnumerable<SpoolEntry> ReadEntries(string path)
     {
         byte[] bytes;
         try
@@ -85,16 +94,23 @@ internal sealed class SpoolReader(string spoolDirectory)
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
-            return null;
+            return [];
         }
         catch (Exception)
         {
             // A sharing violation, a permission fault, a disk read error — the file is still
             // there, unlike the vanished case above, but nothing here says the record itself is
             // bad, so it is unreadable rather than corrupt.
-            return new SpoolEntry(path, Envelope: null, SpoolReadFault.Unreadable);
+            return [new SpoolEntry(path, Envelope: null, SpoolReadFault.Unreadable)];
         }
 
+        return path.EndsWith(SpoolFile.GroupExtension, StringComparison.Ordinal)
+            ? GroupEntries(path, bytes)
+            : [EnvelopeEntry(path, bytes)];
+    }
+
+    private static SpoolEntry EnvelopeEntry(string path, byte[] bytes)
+    {
         SpoolEnvelope? envelope;
         try
         {
@@ -112,5 +128,32 @@ internal sealed class SpoolReader(string spoolDirectory)
         return envelope is null
             ? new SpoolEntry(path, Envelope: null, SpoolReadFault.Corrupt) { Contents = bytes }
             : new SpoolEntry(path, envelope) { Contents = bytes };
+    }
+
+    private IEnumerable<SpoolEntry> GroupEntries(string path, byte[] bytes)
+    {
+        List<(SpoolEnvelope Envelope, byte[] Bytes)> members;
+        try
+        {
+            members = SpoolEnvelope.ManyFromUtf8Bytes(bytes);
+        }
+        catch (JsonException)
+        {
+            members = [];
+        }
+
+        // The writer renames a group into place only once it is whole, so a group that does not
+        // parse, or holds another number of records than its name says, is a disk fault: the whole
+        // file is one corrupt entry, set aside whole as evidence.
+        if (members.Count == 0 || members.Count != SpoolFile.RecordCountOf(path))
+        {
+            return [new SpoolEntry(path, Envelope: null, SpoolReadFault.Corrupt) { Contents = bytes }];
+        }
+
+        return members.Select(member => new SpoolEntry(Path.Combine(spoolDirectory, SpoolFile.NameFor(member.Envelope)), member.Envelope)
+        {
+            Contents = member.Bytes,
+            GroupPath = path
+        });
     }
 }
