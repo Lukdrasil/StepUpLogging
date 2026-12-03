@@ -35,4 +35,26 @@ internal sealed record SpoolEnvelope
     /// </summary>
     public static SpoolEnvelope? FromUtf8Bytes(ReadOnlySpan<byte> utf8Json) =>
         JsonSerializer.Deserialize(utf8Json, SpoolEnvelopeJsonContext.Default.SpoolEnvelope);
+
+    /// <summary>
+    /// Reads the envelopes concatenated in a group file (or in a <c>.tmp</c> holding one or more),
+    /// each with its exact bytes, which are the bytes its own envelope file would hold. A
+    /// <see cref="JsonException"/> for input that is truncated, unparseable, or holds anything but
+    /// envelopes, the literal <c>null</c> included; an empty list for input with no value at all.
+    /// </summary>
+    public static List<(SpoolEnvelope Envelope, byte[] Bytes)> ManyFromUtf8Bytes(ReadOnlySpan<byte> utf8Json)
+    {
+        var reader = new Utf8JsonReader(utf8Json, new JsonReaderOptions { AllowMultipleValues = true });
+        List<(SpoolEnvelope, byte[])> envelopes = [];
+        while (reader.Read())
+        {
+            var start = checked((int)reader.TokenStartIndex);
+            reader.Skip();
+            var bytes = utf8Json[start..checked((int)reader.BytesConsumed)];
+            var envelope = FromUtf8Bytes(bytes) ?? throw new JsonException("A spooled value is the JSON literal null, not an envelope.");
+            envelopes.Add((envelope, bytes.ToArray()));
+        }
+
+        return envelopes;
+    }
 }

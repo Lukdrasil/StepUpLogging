@@ -1100,6 +1100,15 @@ ordinary SSDs, more on network storage, and it lands **on the business path** â€
 (mutating operations, not every request), but account for it: nobody will guess that audit is the
 source of the latency until they measure it.
 
+Concurrent writers share fsyncs. A write that finds no fsync in flight is flushed at once on its
+own; the writes that arrive while it runs are flushed together by the next one, into one group
+file, and none of them returns before that fsync does. So the cost per write falls as writers
+are added instead of rising, and a lone writer pays what it always has. On btrfs this matters
+most: each fsync of a new file also writes about 80 KB of the filesystem's own metadata. Measured
+on a LUKS-backed btrfs disk, 64 concurrent writers wrote 5 KB per record instead of 21 KB, at a
+p99 of 2.9 ms instead of 19.4 ms (ADR 0020 D1). A spool holding group files cannot be read by
+9.2.0 or earlier; drain it before downgrading.
+
 ## Generic host and command-line tools
 
 `AddStepUpLogging` works on `Host.CreateApplicationBuilder()` without an HTTP pipeline, for a worker or a

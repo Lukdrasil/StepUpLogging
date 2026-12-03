@@ -9,7 +9,7 @@ namespace Lukdrasil.StepUpLogging.Audit.EncryptedSpool;
 /// The tally may be wrong in one direction only, too high: a record it counts that is already gone
 /// can report the spool full early, never late. A scan of the directory (<see cref="BeginMeasure"/>
 /// to <see cref="EndMeasure"/>) overlaps writes and deletes that the scan may or may not have seen,
-/// so each of them starts a new <see cref="Generation"/> and a <see cref="Release"/> that was
+/// so each of them starts a new <see cref="Generation"/> and a <see cref="Release(long, int, int)"/> that was
 /// taken against an older one is ignored rather than risk counting a file off twice.
 /// </remarks>
 internal readonly record struct SpoolTally
@@ -61,10 +61,13 @@ internal readonly record struct SpoolTally
     public SpoolTally Abandon(long bytes) => Commit(bytes);
 
     /// <summary>Takes a delivered record of <paramref name="bytes"/> off the disk, if <paramref name="token"/> is still the current generation.</summary>
-    public SpoolTally Release(long bytes, int token) =>
+    public SpoolTally Release(long bytes, int token) => Release(bytes, records: 1, token);
+
+    /// <summary>Takes <paramref name="records"/> records of <paramref name="bytes"/> together (a group file) off the disk, if <paramref name="token"/> is still the current generation.</summary>
+    public SpoolTally Release(long bytes, int records, int token) =>
         token != Generation
             ? this
-            : this with { DiskBytes = Math.Max(0, DiskBytes - bytes), DiskRecords = Math.Max(0, DiskRecords - 1) };
+            : this with { DiskBytes = Math.Max(0, DiskBytes - bytes), DiskRecords = Math.Max(0, DiskRecords - records) };
 
     /// <summary>Starts a measure: what landed before it is on the disk the measure will see.</summary>
     public SpoolTally BeginMeasure() =>

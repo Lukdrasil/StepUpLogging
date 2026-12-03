@@ -7,9 +7,9 @@ using Microsoft.Extensions.Time.Testing;
 namespace Lukdrasil.StepUpLogging.Tests;
 
 /// <summary>
-/// Behaviour of <see cref="EncryptedSpoolAuditSink"/> under concurrent writers (issue #69): a
-/// durable write no longer queues behind every other one, and a full spool reports its losses at
-/// Critical without one log line per dropped record.
+/// Behaviour of <see cref="EncryptedSpoolAuditSink"/> under concurrent writers (issue #69, ADR 0020
+/// D1 as amended): writes that arrive during an fsync share the next one instead of queueing for one
+/// each, and a full spool reports its losses at Critical without one log line per dropped record.
 /// </summary>
 public class EncryptedSpoolConcurrentWriteTests
 {
@@ -48,43 +48,24 @@ public class EncryptedSpoolConcurrentWriteTests
         await Task.WhenAny(task, Task.Delay(Patience, TestContext.Current.CancellationToken)) == task;
 
     [Fact]
-    public async Task WriteAsync_SecondWriteWhileTheFirstIsHeldInItsDurableWrite_IsStoredWithoutWaitingForIt()
+    public async Task WriteAsync_WritesArrivingWhileAnFsyncIsInFlight_AreStoredTogetherByTheNextFsync()
     {
         using var spool = new TempSpoolDirectory();
-        var firstIsWriting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var releaseTheFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var durableWrites = 0;
-        var writer = new SpoolWriter(spool.FullPath, async (path, contents) =>
-        {
-            if (Interlocked.Increment(ref durableWrites) == 1)
-            {
-                firstIsWriting.SetResult();
-                await releaseTheFirst.Task;
-            }
+        var fsyncs = new DurableWrites();
+        var first = fsyncs.Hold(1);
+        using var sink = CreateSink(OptionsFor(spool), new SpoolWriter(spool.FullPath, fsyncs.WriteAsync));
 
-            await File.WriteAllBytesAsync(path, contents);
-        });
-        using var sink = CreateSink(OptionsFor(spool), writer);
+        var firstWrite = sink.WriteAsync(SpoolableEvent()).AsTask();
+        Assert.True(await FinishesWithinPatience(first.Entered), "the first write never reached the durable-write seam");
+        var waiting = Enumerable.Range(0, 8).Select(_ => sink.WriteAsync(SpoolableEvent()).AsTask()).ToArray();
+        first.Release();
 
-        var first = sink.WriteAsync(SpoolableEvent()).AsTask();
-        try
-        {
-            Assert.True(await FinishesWithinPatience(firstIsWriting.Task), "the first write never reached the durable-write seam");
-
-            var second = sink.WriteAsync(SpoolableEvent()).AsTask();
-
-            // The fsync dominates a write; one writer held in it must not hold every other one up.
-            Assert.True(await FinishesWithinPatience(second), "the second write waited for the first one's fsync");
-            Assert.Equal(AuditWriteResult.Stored, await second);
-            Assert.False(first.IsCompleted);
-        }
-        finally
-        {
-            releaseTheFirst.TrySetResult();
-        }
-
-        Assert.Equal(AuditWriteResult.Stored, await first);
-        Assert.Equal(2, Directory.GetFiles(spool.FullPath, "*.env").Length);
+        // The fsync dominates a write: the eight that arrived during one share the next one rather
+        // than paying for eight (group commit, ADR 0020 D1 as amended), and each is Stored only after it.
+        Assert.True(await FinishesWithinPatience(Task.WhenAll([firstWrite, .. waiting])));
+        Assert.All(await Task.WhenAll([firstWrite, .. waiting]), result => Assert.Equal(AuditWriteResult.Stored, result));
+        Assert.Equal(2, fsyncs.Count);
+        Assert.Equal(9, new SpoolReader(spool.FullPath).ReadOldestFirst().Count());
     }
 
     [Fact]

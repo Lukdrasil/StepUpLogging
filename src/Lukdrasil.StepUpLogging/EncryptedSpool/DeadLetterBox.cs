@@ -27,6 +27,25 @@ internal sealed class DeadLetterBox(EncryptedSpoolOptions options)
         return destination;
     }
 
+    /// <summary>
+    /// Keeps <paramref name="contents"/>, one record of a group file, in a file of its own named
+    /// <paramref name="fileName"/>, flushed to the device before it returns: the group still holds the
+    /// record until this returns, and once the group is gone this copy is the only evidence left.
+    /// </summary>
+    public string Keep(string fileName, byte[] contents)
+    {
+        Directory.CreateDirectory(DirectoryPath);
+
+        var destination = UnusedPathFor(fileName);
+        using (var stream = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        {
+            stream.Write(contents);
+            stream.Flush(flushToDisk: true);
+        }
+
+        return destination;
+    }
+
     private static string SiblingOfSpool(string spoolDirectory)
     {
         var spool = Path.GetFullPath(spoolDirectory);
