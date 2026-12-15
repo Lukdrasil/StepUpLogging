@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Microsoft.Extensions.Configuration;
 using Serilog;
 using Serilog.Context;
 using Serilog.Core;
@@ -78,19 +77,7 @@ public class EnrichmentGateTests
     public void For_WithConfigureHook_NeedsDebug()
     {
         var needs = EnrichmentGate.For(
-            new LoggingLevelSwitch(LogEventLevel.Warning), LogEventLevel.Information, (_, _) => { }, Configuration([]));
-
-        Assert.True(needs(Event(LogEventLevel.Debug)));
-    }
-
-    [Fact]
-    public void For_WithAuditToEntry_NeedsDebug()
-    {
-        var needs = EnrichmentGate.For(
-            new LoggingLevelSwitch(LogEventLevel.Warning),
-            LogEventLevel.Information,
-            configure: null,
-            Configuration(new() { ["Serilog:AuditTo:0:Name"] = "Console" }));
+            new LoggingLevelSwitch(LogEventLevel.Warning), LogEventLevel.Information, (_, _) => { });
 
         Assert.True(needs(Event(LogEventLevel.Debug)));
     }
@@ -99,7 +86,7 @@ public class EnrichmentGateTests
     public void For_WithoutRootSinks_SkipsDebug()
     {
         var needs = EnrichmentGate.For(
-            new LoggingLevelSwitch(LogEventLevel.Warning), LogEventLevel.Information, configure: null, Configuration([]));
+            new LoggingLevelSwitch(LogEventLevel.Warning), LogEventLevel.Information, configure: null);
 
         Assert.False(needs(Event(LogEventLevel.Debug)));
         Assert.True(needs(Event(LogEventLevel.Warning)));
@@ -162,9 +149,6 @@ public class EnrichmentGateTests
         scenario(logger);
         return collector;
     }
-
-    private static IConfiguration Configuration(Dictionary<string, string?> settings)
-        => new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
 
     private static LogEvent Event(LogEventLevel level, params LogEventProperty[] properties)
         => new(DateTimeOffset.UtcNow, level, null, new MessageTemplateParser().Parse("gate"), properties);

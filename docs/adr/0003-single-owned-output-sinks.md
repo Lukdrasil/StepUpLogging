@@ -63,3 +63,6 @@ a File path shared by both loggers does not throw / drop.
 > `SetSummaryLogger`, and still writes its own step Warnings through it. Request summaries are now written by
 > `RequestSummaryWriter`, which reads the controller's `BypassLogger` on each write and never owns or disposes it, so
 > the disposal order above is unchanged.
+
+> **Amended (2026-12-15, ADR 0047):** the sinks of `Serilog:AuditTo` are built once, in one logger both output loggers
+> write to. The bypass logger owns and disposes it.

@@ -188,6 +188,39 @@ public class ConfigWriteToGatingTests
     }
 
     [Fact]
+    public void WriteToSink_ControlledByADeclaredLevelSwitch_Starts()
+    {
+        var key = Guid.NewGuid().ToString("N");
+        try
+        {
+            var builder = TestHosts.NewBuilder();
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Serilog:Using:0"] = typeof(KeyedCaptureSink).Assembly.GetName().Name,
+                ["Serilog:LevelSwitches:$capture"] = "Error",
+                ["Serilog:WriteTo:0:Name"] = nameof(KeyedCaptureSink.StepUpCapture),
+                ["Serilog:WriteTo:0:Args:key"] = key,
+                ["Serilog:WriteTo:0:Args:levelSwitch"] = "$capture",
+            });
+            builder.AddStepUpLogging();
+
+            using (var host = builder.Build())
+            {
+                var logger = host.Services.GetRequiredService<Serilog.ILogger>();
+                logger.Warning("{Token}", "WRITETO_SWITCH_WARN");
+                logger.Error("{Token}", "WRITETO_SWITCH_ERROR");
+            }
+
+            Assert.Equal(0, KeyedCaptureSink.Count(key, "WRITETO_SWITCH_WARN"));
+            Assert.Equal(1, KeyedCaptureSink.Count(key, "WRITETO_SWITCH_ERROR"));
+        }
+        finally
+        {
+            KeyedCaptureSink.Forget(key);
+        }
+    }
+
+    [Fact]
     public void SplitSerilogConfiguration_PartitionsWriteToFromEverythingElse()
     {
         var appConfig = new ConfigurationBuilder()

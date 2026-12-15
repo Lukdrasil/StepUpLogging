@@ -34,3 +34,5 @@ Verbose. It is called out in the migration notes and covered by ADR 0006 (v2).
 > gate. The root stays Verbose. A `Serilog:AuditTo` sink or a `configure`-hook sink on the root switches
 > the gate off, so it still receives every event enriched; a root `Serilog:Filter` does not, and sees the
 > events the gate skips without those properties.
+
+> **Amended (2026-12-15, ADR 0047):** `Serilog:AuditTo` sinks sit behind the gate too.

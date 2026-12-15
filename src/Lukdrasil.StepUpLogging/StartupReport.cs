@@ -1,13 +1,15 @@
 using System.Reflection;
 using Microsoft.Extensions.Configuration;
+using Serilog.Events;
 
 namespace Lukdrasil.StepUpLogging;
 
 /// <summary>
 /// What the library writes once at startup through the bypass logger: one Information line with the effective
 /// configuration unless <see cref="StepUpLoggingOptions.WriteStartupSummary"/> is false, a Warning for each key
-/// under the options section that binds to nothing and for each option set to a value that has no effect, a Warning
-/// when a level cannot raise verbosity (ADR 0007 warn-not-fail), and in Diagnostic mode a Warning with its window.
+/// under the options section that binds to nothing, for each option set to a value that has no effect and for each
+/// <c>Serilog:MinimumLevel:Override</c> entry that hides events the library would export (ADR 0047), a Warning when
+/// a level cannot raise verbosity (ADR 0007 warn-not-fail), and in Diagnostic mode a Warning with its window.
 /// </summary>
 internal static class StartupReport
 {
@@ -17,6 +19,12 @@ internal static class StartupReport
     internal const string UnknownKeyTemplate = "Unknown configuration key {Key:l} is ignored; see the StepUpLoggingOptions properties for valid keys.";
 
     internal const string UnusedOptionTemplate = "{Option:l} has no effect: {Reason:l}";
+
+    internal const string SerilogOverrideTemplate = "{Key:l} is {Level:l}: the category's events below that level are dropped before the step-up, the pre-error buffer and the trigger see them. {Advice:l}";
+
+    private const string UseFloorAdvice = "Use CategoryFloors instead.";
+
+    private const string AboveFloorAdvice = "A CategoryFloors entry cannot go above Warning, so keep the override only if the category's errors must not be logged.";
 
     private static readonly HashSet<string> OptionNames = typeof(StepUpLoggingOptions)
         .GetProperties(BindingFlags.Public | BindingFlags.Instance)
@@ -35,7 +43,7 @@ internal static class StartupReport
             opts => opts.RequestSummaryOnError != RequestSummaryOnErrorMode.Keep && !opts.AlwaysLogRequestSummary),
     ];
 
-    internal static void Write(Serilog.ILogger logger, StepUpSettings settings, IConfigurationSection section, string? logFilePath, DateTimeOffset diagnosticExpiresAt)
+    internal static void Write(Serilog.ILogger logger, StepUpSettings settings, IConfigurationSection section, IConfiguration appConfig, string? logFilePath, DateTimeOffset diagnosticExpiresAt)
     {
         var opts = settings.Options;
         if (opts.WriteStartupSummary)
@@ -53,6 +61,11 @@ internal static class StartupReport
         foreach (var (option, reason) in UnusedOptions(opts))
         {
             logger.Warning(UnusedOptionTemplate, option, reason);
+        }
+
+        foreach (var (key, level) in HidingOverrides(appConfig, settings))
+        {
+            logger.Warning(SerilogOverrideTemplate, key, level.ToString(), level > LogEventLevel.Warning ? AboveFloorAdvice : UseFloorAdvice);
         }
 
         WriteLevelWarnings(logger, settings, diagnosticExpiresAt);
@@ -88,6 +101,31 @@ internal static class StartupReport
 
     internal static IEnumerable<string> UnknownKeys(IConfigurationSection section)
         => section.GetChildren().Where(c => !OptionNames.Contains(c.Key)).Select(c => c.Path);
+
+    // An override hides nothing unless it is above the most verbose level the library can export at: BaseLevel,
+    // StepUpLevel (also the buffer's level) or the level the switch starts at, which is DiagnosticLevel in Diagnostic.
+    private static IEnumerable<(string Key, LogEventLevel Level)> HidingOverrides(IConfiguration appConfig, StepUpSettings settings)
+    {
+        var mostVerbose = new[] { settings.BaseLevel, settings.StepUpLevel, settings.InitialLevel }.Min();
+        foreach (var entry in appConfig.GetSection("Serilog:MinimumLevel:Override").GetChildren())
+        {
+            if (OverrideLevel(appConfig, entry.Value) is { } level && level > mostVerbose)
+            {
+                yield return (entry.Path, level);
+            }
+        }
+    }
+
+    // An override is a level or the name of a switch under Serilog:LevelSwitches, where the leading $ is optional.
+    private static LogEventLevel? OverrideLevel(IConfiguration appConfig, string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return null;
+        if (Enum.TryParse<LogEventLevel>(value, ignoreCase: true, out var level)) return level;
+
+        var switches = appConfig.GetSection(StepUpPipeline.LevelSwitchesSection);
+        var initial = switches[value] ?? switches[value.TrimStart('$')];
+        return Enum.TryParse(initial, ignoreCase: true, out level) ? level : null;
+    }
 
     private static IEnumerable<(string Option, string Reason)> UnusedOptions(StepUpLoggingOptions opts)
         => UnusedOptionRules.Where(rule => rule.Applies(opts)).Select(rule => (rule.Option, rule.Reason));

@@ -164,7 +164,7 @@ public class EnrichmentGateHostTests
     }
 
     [Fact]
-    public void AuditToSink_SeesDebugWithApplication()
+    public void AuditToSink_SeesImmediateDebugWithApplication()
     {
         var auditKey = Guid.NewGuid().ToString("N");
         try
@@ -176,7 +176,9 @@ public class EnrichmentGateHostTests
                     ["Serilog:AuditTo:0:Args:key"] = auditKey,
                 },
                 configure: null,
-                (services, _) => services.GetRequiredService<Serilog.ILogger>().Debug("{Token}", "GATE_AUDITTO_DEBUG"));
+                (services, _) => services.GetRequiredService<Serilog.ILogger>()
+                    .ForContext(LogProperties.IsImmediate, true)
+                    .Debug("{Token}", "GATE_AUDITTO_DEBUG"));
 
             Assert.Contains(Application, Single(KeyedCaptureSink.Events(auditKey), "GATE_AUDITTO_DEBUG").Properties.Keys);
         }

@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Microsoft.Extensions.Configuration;
 using Serilog.Events;
 using DiagnosticHost = Lukdrasil.StepUpLogging.Tests.DiagnosticModeTests.DiagnosticHost;
 
@@ -96,6 +98,58 @@ public class StartupReportTests
         using var run = Start(("AlwaysLogRequestSummary", inbound), ("AlwaysLogOutboundRequestSummary", outbound), ("RequestSummaryDetail", "Compact"));
 
         Assert.DoesNotContain(run.WithTemplate(StartupReport.UnusedOptionTemplate), e => e.RenderMessage().Contains("RequestSummaryDetail", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void SerilogOverride_IsWarnedByCategoryAndLevel()
+    {
+        using var run = StartWithSerilog([], ("MinimumLevel:Override:Microsoft", "Warning"), ("MinimumLevel:Override:MyApp.Chatty", "Error"));
+
+        var warnings = run.WithTemplate(StartupReport.SerilogOverrideTemplate);
+        Assert.Equal(2, warnings.Length);
+        Assert.All(warnings, w => Assert.Equal(LogEventLevel.Warning, w.Level));
+        Assert.Contains(warnings, w => w.RenderMessage().Contains("Serilog:MinimumLevel:Override:Microsoft is Warning", StringComparison.Ordinal));
+        Assert.Contains(warnings, w => w.RenderMessage().Contains("Serilog:MinimumLevel:Override:MyApp.Chatty is Error", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("Warning", "Use CategoryFloors instead.")]
+    [InlineData("Error", "A CategoryFloors entry cannot go above Warning")]
+    [InlineData("Fatal", "A CategoryFloors entry cannot go above Warning")]
+    public void SerilogOverride_AdviceIsAFloorOnlyWhereAFloorIsValid(string level, string advice)
+    {
+        using var run = StartWithSerilog([], ("MinimumLevel:Override:MyApp", level));
+
+        Assert.Contains(advice, Assert.Single(run.WithTemplate(StartupReport.SerilogOverrideTemplate)).RenderMessage(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Diagnostic", "Warning", "Information")]
+    [InlineData("Disabled", "Debug", "Information")]
+    public void SerilogOverride_AboveTheMostVerboseExportedLevel_IsWarned(string mode, string baseLevel, string level)
+    {
+        using var run = StartWithSerilog([("Mode", mode), ("BaseLevel", baseLevel)], ("MinimumLevel:Override:MyApp", level));
+
+        Assert.Single(run.WithTemplate(StartupReport.SerilogOverrideTemplate));
+    }
+
+    [Fact]
+    public void SerilogOverride_NamingALevelSwitch_IsWarnedAtTheSwitchLevel()
+    {
+        using var run = StartWithSerilog([], ("LevelSwitches:$chatty", "Fatal"), ("MinimumLevel:Override:MyApp", "$chatty"));
+
+        Assert.Contains("Override:MyApp is Fatal", Assert.Single(run.WithTemplate(StartupReport.SerilogOverrideTemplate)).RenderMessage(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("MinimumLevel:Default", "Error")]
+    [InlineData("MinimumLevel:Override:Microsoft", "Verbose")]
+    [InlineData("MinimumLevel:Override:Microsoft", "Information")]
+    public void SerilogLevel_ThatHidesNothingTheBufferHolds_IsNotWarned(string key, string level)
+    {
+        using var run = StartWithSerilog([], (key, level));
+
+        Assert.Empty(run.WithTemplate(StartupReport.SerilogOverrideTemplate));
     }
 
     [Fact]
@@ -202,4 +256,11 @@ public class StartupReportTests
 
     private static DiagnosticHost Start(params (string Key, string Value)[] overrides)
         => DiagnosticHost.Start([("Mode", "Auto"), .. overrides], registerFakeTime: false);
+
+    private static DiagnosticHost StartWithSerilog((string Key, string Value)[] stepUp, params (string Key, string Value)[] serilog)
+        => DiagnosticHost.Start([("Mode", "Auto"), .. stepUp], registerFakeTime: false, builder =>
+        {
+            builder.Configuration.AddInMemoryCollection(serilog.Select(s => KeyValuePair.Create("Serilog:" + s.Key, (string?)s.Value)));
+            builder.AddStepUpLogging();
+        });
 }

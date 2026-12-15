@@ -66,7 +66,7 @@ Check it after the first deployment. `outputs none` means no log leaves the proc
 | Behaviour | Default |
 |---|---|
 | Normal export | `Warning`, `Error` and `Fatal` from every category |
-| On an `Error` or `Fatal` | Every category exports `Information` and above for 3 s. Each further error restarts the 3 s, with no upper limit |
+| On an `Error` or `Fatal` | Every category exports `Information` and above for 3 s, except the [framework categories](#framework-category-defaults) kept at `Warning`. Each further error restarts the 3 s, with no upper limit |
 | Events before an error | Each request's events at `Information` and above that were not exported are held in memory (100 per request, 1024 requests) and exported with the request's error; otherwise dropped |
 | Framework categories | ASP.NET Core hosting, routing, MVC, HTTP results and static files, HttpClient, Polly, EF Core commands and infrastructure, and Npgsql commands export at `Warning` and above even during a step-up, and are not flushed by an error. CORS and the YARP forwarder export at `Warning` but are flushed |
 | OTLP export | On when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, off otherwise |
@@ -162,7 +162,10 @@ These settings have no effect:
 - `Logging:LogLevel`: Serilog replaces the `Microsoft.Extensions.Logging` providers and their filters. Use
   `BaseLevel`, `CategoryFloors` and `FrameworkCategoryDefaults`.
 - `Serilog:MinimumLevel:Default`: the root logger always runs at `Verbose` so the buffer and the trigger see every
-  event. `Serilog:MinimumLevel:Override` entries still apply, and drop events before the buffer sees them.
+  event. `Serilog:MinimumLevel:Override` entries still apply, but can only make a category quieter: they drop its
+  events before the step-up, the buffer and the trigger see them. The startup report warns about each one that hides
+  events the library would export. Use `CategoryFloors` instead; a floor cannot go above `Warning`, so keep an
+  `Error` or `Fatal` override only for a category whose errors must not be logged.
 - `OtlpEndpoint` and other OTLP keys under `SerilogStepUp`: the OTLP settings are the `OTEL_*` environment variables.
 
 ### What a change means in production
@@ -173,7 +176,7 @@ These settings have no effect:
 |---|---|---|
 | `Mode` | `Auto` | `Disabled` never steps up: you keep only `Warning` and above plus the events flushed by an error, at the lowest volume. `AlwaysOn` exports `StepUpLevel` all the time and ignores the framework defaults and `NeverStepUpCategories`: volume grows with traffic, so keep it for development. `Diagnostic` exports `DiagnosticLevel` (`Debug`) for `DiagnosticDurationMinutes` (30, at most 120) after each start, then runs as `Auto`; use it for one deployment while investigating |
 | `BaseLevel` | `Warning` | `Information` exports every application `Information` event all the time, a large and steady volume increase. `Error` hides warnings until something fails |
-| `StepUpLevel` | `Information` | `Debug` exports `Debug` from every category during a step-up window, and the buffer then holds `Debug` too, so an incident produces much more data and the buffer uses more memory |
+| `StepUpLevel` | `Information` | `Debug` exports `Debug` from every category without a floor during a step-up window, and the buffer then holds `Debug` too, so an incident produces much more data and the buffer uses more memory |
 | `DurationSeconds` | `3` | The default keeps the step-up to the requests in flight when the error happens; the failing request's own earlier events come from the pre-error buffer. Longer, such as `180`, also exports `Information` from every request for that long after an error, so the requests that follow an incident have full detail, at a volume cost that grows with traffic. A sustained failure keeps restarting the window either way |
 | `MaxContinuousStepUpSeconds` | `0` (no cap) | Set it, at least `DurationSeconds`, when a sustained failure must not keep the detail on for hours. After the cap, triggers are ignored for `StepUpCooldownSeconds` (`300`) |
 | `NeverTriggerCategories` | none | Errors from listed categories still export and flush their request, but do not raise the level for everyone. Use it for a dependency that fails often and loudly |
@@ -258,6 +261,8 @@ When the logger is built, the library writes through its own output, whatever th
   `OtlpEndpoint`. The key is ignored.
 - A `Warning` for an option set to a value that has no effect: `ConsoleFormat` with `EnableConsoleLogging`
   `false`, or `RedactLogEventProperties` with no `RedactionRegexes`.
+- A `Warning` for each `Serilog:MinimumLevel:Override` that hides events the library would export. See
+  [Where options are set](#where-options-are-set).
 
 An invalid value stops the host at startup with an `OptionsValidationException` that names each failing key and
 the value it got, for example
@@ -1394,7 +1399,7 @@ Every option, with its type and effect, is also listed in [CONFIGURATION.md](CON
 
 ### Categories the step-up never raises (`NeverStepUpCategories`)
 
-When an error trips the step-up, every category is exported at `StepUpLevel` for the whole
+When an error trips the step-up, every category without a floor is exported at `StepUpLevel` for the whole
 window. That is usually what you want, but a few high-volume categories turn the window into a
 flood. EF Core is the canonical case: it logs every executed SQL command under
 `Microsoft.EntityFrameworkCore.Database.Command` at `Information`, so the first error in a
@@ -1427,10 +1432,11 @@ property of an ordinary log event, not request metadata, so only that flag bring
 through it.
 
 A configured list replaces the default entry. To restore the pre-3.1.0 behaviour (step-up raises
-every category, including EF SQL), set it empty:
+every category, including EF SQL), set it empty and turn the framework defaults off, because they keep
+EF SQL at `Warning` too:
 
 ```json
-{ "SerilogStepUp": { "NeverStepUpCategories": [] } }
+{ "SerilogStepUp": { "NeverStepUpCategories": [], "FrameworkCategoryDefaults": "None" } }
 ```
 
 ## Category Control
@@ -1492,6 +1498,7 @@ application's events and the request summary instead of the framework's progress
 | `Microsoft.AspNetCore.Routing` | `Warning` | no |
 | `Microsoft.AspNetCore.Mvc` | `Warning` | no |
 | `Microsoft.AspNetCore.Http.HttpResults` | `Warning` | no |
+| `Microsoft.AspNetCore.Http.Result` | `Warning` | no |
 | `Microsoft.AspNetCore.StaticFiles` | `Warning` | no |
 | `Microsoft.AspNetCore.Cors` | `Warning` | yes |
 | `System.Net.Http.HttpClient` | `Warning` | no |
@@ -1548,9 +1555,9 @@ level, whatever the current step-up state. A matching event is marked `IsImmedia
 the same path as `LogImmediate`: the step-up gate skips it and the pre-error buffer never holds it,
 so a later error in the same trace does not export it a second time. Matching uses the same prefix
 rule as `NeverStepUpCategories`. With `RedactLogEventProperties` on, these events are redacted like
-any other. Blank entries are ignored. Default: empty. A root `Serilog:MinimumLevel:Override` or a
-`Logging:LogLevel` filter set above the listed category's level still drops the event before the
-enricher sees it, so the list cannot bring such an event back.
+any other. Blank entries are ignored. Default: empty. A root `Serilog:MinimumLevel:Override` set above the
+event's level still drops the event before the enricher sees it, so the list cannot bring such an
+event back. A `Logging:LogLevel` filter has no effect on it.
 
 ```json
 {
@@ -1688,8 +1695,8 @@ behind the same enrichment gate as the library's other root enrichers, so it run
 can use: one at or above `min(live level switch, StepUpLevel, Error)`, or marked `IsImmediate` or
 `IsRequestSummary`. A `Debug` event the level switch drops and nothing else reads is not swept. (Events
 filtered out by a `Serilog:MinimumLevel:Override` are dropped before enrichment and are never swept
-either.) The gate is off when you set the `configure` hook or declare `Serilog:AuditTo`, because a sink
-on the Verbose root then receives every event; the sweep then runs on every event that reaches the root.
+either.) The gate is off when you set the `configure` hook, because a sink it adds
+on the Verbose root receives every event; the sweep then runs on every event that reaches the root.
 Per swept event the work is one regex replace per configured pattern per non-excluded string-valued
 scalar property, each scaling with the length of the value; when every pattern is linear-time and they
 share their options, one scan for the whole list replaces those replaces on a value that matches none of

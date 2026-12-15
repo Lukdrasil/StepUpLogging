@@ -1,3 +1,38 @@
+# Migrating to v10.1.0
+
+## `Serilog:AuditTo` sinks sit behind the step-up
+
+**What changed.** A sink declared in `Serilog:AuditTo` receives the same events as one in `Serilog:WriteTo`: those the
+step-up exports, plus immediate events, request summaries and pre-error flushes. Until 10.0.0 it was attached to the root
+logger and received every event at `Verbose`. An exception it throws now goes to Serilog's `SelfLog`; before, it reached
+the code that logged.
+
+**Why.** The `SerilogStepUp` options are the one place that decides what is logged. See ADR 0047.
+
+**Migrate.** Nothing, unless you relied on one of the two. For a sink that must see everything, add it in code:
+
+```csharp
+builder.AddStepUpLogging((services, lc) => lc.AuditTo.File("logs/everything.log"));
+```
+
+For records that must not be lost, use `IAuditLogger<T>`.
+
+## New startup Warning for `Serilog:MinimumLevel:Override`
+
+**What changed.** The startup report warns about each override that hides events the library would export. The override
+still works.
+
+**Migrate.** It depends on the override:
+
+- `Microsoft`, `Microsoft.AspNetCore` or `System` at `Warning`, usually copied from a template: remove it. With
+  `FrameworkCategoryDefaults` `Recommended` (the default) the chatty framework categories already export at `Warning`
+  and stay out of the pre-error buffer. The other framework categories then export `Information` during a step-up and in
+  the events flushed by an error.
+- Your own category at up to `Warning`: move it to `SerilogStepUp:CategoryFloors`. A held event of the category is then
+  flushed by an error of its request; to keep it out of that too, list the category in `PreErrorBufferExcludeCategories`.
+- A category at `Error` or `Fatal`: a floor cannot go above `Warning`, and the host does not start with one that does.
+  Keep the override only if the category's warnings or errors must not be logged; they also do not start a step-up.
+
 # Migrating to v10.0.0
 
 The API and the behaviour change only for an application that calls `AddEncryptedSpoolAuditSink`. The updated dependencies

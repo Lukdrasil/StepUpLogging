@@ -22,6 +22,12 @@ namespace Lukdrasil.StepUpLogging;
 /// </remarks>
 internal sealed class StepUpPipeline(IHostApplicationBuilder builder, StepUpSettings settings, CompiledRedactionPatterns patterns, string? logFilePath)
 {
+    private const string WriteToSection = "Serilog:WriteTo";
+    private const string AuditToSection = "Serilog:AuditTo";
+    private const string UsingSection = "Serilog:Using";
+    internal const string LevelSwitchesSection = "Serilog:LevelSwitches";
+    private const string FilterSwitchesSection = "Serilog:FilterSwitches";
+
     private StepUpLoggingOptions Options => settings.Options;
 
     /// <summary>
@@ -34,14 +40,15 @@ internal sealed class StepUpPipeline(IHostApplicationBuilder builder, StepUpSett
         var (rootConfig, gatedConfig) = SplitSerilogConfiguration(builder.Configuration);
         SerilogConfigurationAssemblies.ReadSerilogSection(lc, rootConfig).MinimumLevel.Verbose();
 
-        var needsEnrichment = EnrichmentGate.For(controller.LevelSwitch, settings.StepUpLevel, configure, builder.Configuration);
+        var needsEnrichment = EnrichmentGate.For(controller.LevelSwitch, settings.StepUpLevel, configure);
         ApplyRootEnrichers(lc, needsEnrichment);
 
-        var bypassLogger = CreateBypassLogger(gatedConfig);
+        var auditSinks = CreateAuditSinkLogger(builder.Configuration);
+        var bypassLogger = CreateBypassLogger(gatedConfig, auditSinks);
         controller.SetSummaryLogger(bypassLogger);
-        StartupReport.Write(bypassLogger, settings, optionsSection, logFilePath, controller.DiagnosticExpiresAt);
+        StartupReport.Write(bypassLogger, settings, optionsSection, builder.Configuration, logFilePath, controller.DiagnosticExpiresAt);
 
-        WriteRootSinks(lc, controller, CreateGatedLogger(gatedConfig), bypassLogger);
+        WriteRootSinks(lc, controller, CreateGatedLogger(gatedConfig, auditSinks), bypassLogger);
         configure?.Invoke(services, lc);
         ApplyRedactionEnricher(lc, needsEnrichment);
     }
@@ -78,39 +85,36 @@ internal sealed class StepUpPipeline(IHostApplicationBuilder builder, StepUpSett
     /// <c>Serilog:WriteTo</c> sinks can be attached to the step-up-gated output logger rather than the
     /// Verbose root (ADR 0005).
     /// <para>
-    /// <c>Root</c> is the app config with every <c>Serilog:WriteTo:*</c> leaf removed, so the root reader
-    /// attaches no output sinks but keeps <c>MinimumLevel</c> (incl. <c>Override</c>), <c>Enrich</c>,
+    /// <c>Root</c> is the app config with every <c>Serilog:WriteTo:*</c> and <c>Serilog:AuditTo:*</c> leaf removed,
+    /// so the root reader attaches no output sinks but keeps <c>MinimumLevel</c> (incl. <c>Override</c>), <c>Enrich</c>,
     /// <c>Using</c>, <c>Properties</c>, <c>Filter</c> and <c>Destructure</c> exactly as before.
     /// </para>
     /// <para>
-    /// <c>Gated</c> contains only <c>Serilog:WriteTo:*</c> and <c>Serilog:Using:*</c> leaves (Using lets
-    /// Serilog resolve the declared sink assemblies); it carries no <c>MinimumLevel</c>/<c>Enrich</c>, so
-    /// the output loggers stay Verbose and do not double-enrich.
+    /// <c>Gated</c> contains only the <c>Serilog:WriteTo:*</c> leaves and the sections a sink entry can refer to
+    /// (<see cref="SinksOf"/>); it carries no <c>MinimumLevel</c>/<c>Enrich</c>, so the output loggers stay Verbose
+    /// and do not double-enrich.
     /// </para>
     /// </summary>
     internal static (IConfiguration Root, IConfiguration Gated) SplitSerilogConfiguration(IConfiguration appConfig)
     {
-        // A path is "in" a section if it equals the section itself (so ancestor sections resolve) or
-        // starts with "<section>:" (so a hypothetical sibling like "Serilog:WriteToFoo" doesn't match).
-        // All comparisons are case-insensitive because configuration keys are.
-        const string writeToSection = "Serilog:WriteTo";
-        const string usingSection = "Serilog:Using";
-        const string serilogSection = "Serilog";
+        static bool RootVisible(string path) => !InSubtree(path, WriteToSection) && !InSubtree(path, AuditToSection);
 
-        static bool InSubtree(string path, string section)
-            => path.Equals(section, StringComparison.OrdinalIgnoreCase)
-               || path.StartsWith(section + ":", StringComparison.OrdinalIgnoreCase);
+        return (new PrefixFilteredConfiguration(appConfig, RootVisible), SinksOf(appConfig, WriteToSection));
+    }
 
-        bool RootVisible(string path) => !InSubtree(path, writeToSection);
+    // A path is "in" a section if it equals the section itself (so ancestor sections resolve) or starts with
+    // "<section>:" (so a hypothetical sibling like "Serilog:WriteToFoo" doesn't match). All comparisons are
+    // case-insensitive because configuration keys are.
+    private static bool InSubtree(string path, string section)
+        => path.Equals(section, StringComparison.OrdinalIgnoreCase)
+           || path.StartsWith(section + ":", StringComparison.OrdinalIgnoreCase);
 
-        bool GatedVisible(string path)
-            => InSubtree(path, writeToSection)
-               || InSubtree(path, usingSection)
-               || path.Equals(serilogSection, StringComparison.OrdinalIgnoreCase);
-
-        var root = new PrefixFilteredConfiguration(appConfig, RootVisible);
-        var gated = new PrefixFilteredConfiguration(appConfig, GatedVisible);
-        return (root, gated);
+    // One sink section plus what its entries refer to: Using resolves their assemblies, and an argument can name a
+    // level or filter switch.
+    private static PrefixFilteredConfiguration SinksOf(IConfiguration appConfig, string sinkSection)
+    {
+        string[] sections = [sinkSection, UsingSection, LevelSwitchesSection, FilterSwitchesSection];
+        return new(appConfig, path => path.Equals("Serilog", StringComparison.OrdinalIgnoreCase) || sections.Any(section => InSubtree(path, section)));
     }
 
     /// <summary>
@@ -195,8 +199,20 @@ internal sealed class StepUpPipeline(IHostApplicationBuilder builder, StepUpSett
     /// The output logger behind the step-up gate. Config-declared <c>Serilog:WriteTo</c> sinks join the library's
     /// own; it has no enrichers, since events arrive enriched from the root.
     /// </summary>
-    private ILogger CreateGatedLogger(IConfiguration gatedConfig)
-        => WithOutputs(new LoggerConfiguration().MinimumLevel.Verbose(), gatedConfig).CreateLogger();
+    private ILogger CreateGatedLogger(IConfiguration gatedConfig, ILogger? auditSinks)
+        => WithOutputs(new LoggerConfiguration().MinimumLevel.Verbose(), gatedConfig, auditSinks, ownsAuditSinks: false).CreateLogger();
+
+    /// <summary>
+    /// The sinks declared in <c>Serilog:AuditTo</c>, or <see langword="null"/> when there are none. One logger that
+    /// both output loggers write to (ADR 0047): on the Verbose root they would export every event, and built once per
+    /// output logger an audit File sink, which has no <c>shared</c> argument, could not open its file twice.
+    /// </summary>
+    private static ILogger? CreateAuditSinkLogger(IConfiguration appConfig)
+        => appConfig.GetSection(AuditToSection).GetChildren().Any()
+            ? SerilogConfigurationAssemblies.ReadSerilogSection(
+                new LoggerConfiguration().MinimumLevel.Verbose(),
+                SinksOf(appConfig, AuditToSection)).CreateLogger()
+            : null;
 
     /// <summary>
     /// The bypass logger: exports immediate events, request summaries and pre-error buffer flushes independently of
@@ -205,20 +221,26 @@ internal sealed class StepUpPipeline(IHostApplicationBuilder builder, StepUpSett
     /// </summary>
     /// <remarks>
     /// A config-declared File sink attaches to both output loggers. Without <c>shared:true</c> the two writers
-    /// contend for the file lock and one silently drops its output (ADR 0003).
+    /// contend for the file lock and one silently drops its output (ADR 0003). The bypass logger disposes
+    /// <paramref name="auditSinks"/>, because the controller disposes it after the root logger and its gated output.
     /// </remarks>
-    private ILogger CreateBypassLogger(IConfiguration gatedConfig)
+    private ILogger CreateBypassLogger(IConfiguration gatedConfig, ILogger? auditSinks)
     {
         var cfg = new LoggerConfiguration().MinimumLevel.Verbose();
         cfg.Enrich.FromLogContext();
         ApplyCommonEnrichers(cfg.Enrich);
-        return WithOutputs(cfg, gatedConfig).CreateLogger();
+        return WithOutputs(cfg, gatedConfig, auditSinks, ownsAuditSinks: true).CreateLogger();
     }
 
-    private LoggerConfiguration WithOutputs(LoggerConfiguration cfg, IConfiguration gatedConfig)
+    private LoggerConfiguration WithOutputs(LoggerConfiguration cfg, IConfiguration gatedConfig, ILogger? auditSinks, bool ownsAuditSinks)
     {
         SerilogConfigurationAssemblies.ReadSerilogSection(cfg, gatedConfig);
         OutputSinks.WriteTo(cfg, Options, builder.Environment.ContentRootPath, logFilePath);
+        if (auditSinks is not null)
+        {
+            cfg.WriteTo.Logger(auditSinks, attemptDispose: ownsAuditSinks);
+        }
+
         return cfg;
     }
 }

@@ -6,6 +6,19 @@ Releases from 1.8.0 onward are recorded here. Entries backfilled from each relea
 `PackageReleaseNotes` and, where those were not updated per release, from the commits between tags.
 Tags before 1.8.0 predate this file.
 
+## [10.1.0] - 2026-12-15
+
+### Changed
+- **Behaviour change: `Serilog:AuditTo` sinks sit behind the step-up.** They were attached to the Verbose root and exported every event at every level. They now receive the same events as `Serilog:WriteTo` sinks, and an exception from one goes to `SelfLog` instead of the code that logged. No level or sink declared under `Serilog` or `Logging` can now make the library export more than the `SerilogStepUp` options allow. The one exception left is a `Serilog:Enrich` entry that sets the library's own `IsImmediate` or `IsRequestSummary` marker. See MIGRATION.md and ADR 0047.
+- `FrameworkCategoryDefaults` `Recommended` also covers `Microsoft.AspNetCore.Http.Result`, the category of `Results.Ok`, `Results.Json` and the other minimal API results. Their `Information` lines were exported during a step-up and flushed by an error.
+
+### Added
+- The startup report writes a Warning for each `Serilog:MinimumLevel:Override` (a level or a `$switch`) above the most verbose of `BaseLevel`, `StepUpLevel` and, in Diagnostic mode, `DiagnosticLevel`, because it hides the category's events from the step-up, the pre-error buffer and the trigger.
+
+### Fixed
+- The README no longer says that a `Logging:LogLevel` filter drops `AlwaysExportCategories` events, or that every category steps up.
+- A `Serilog:WriteTo` sink whose argument names a switch from `Serilog:LevelSwitches` or `Serilog:FilterSwitches` works; before, the host failed to start.
+
 ## [10.0.0] - 2026-12-15
 
 ### Changed
