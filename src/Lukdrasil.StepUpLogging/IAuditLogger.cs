@@ -17,8 +17,9 @@ public interface IAuditLogger<T>
     /// <exception cref="AuditRecordDroppedException">
     /// The encrypted spool is full and dropped the record, and
     /// <see cref="Audit.EncryptedSpool.EncryptedSpoolOptions.FullSpoolBehavior"/> is
-    /// <see cref="Audit.EncryptedSpool.FullSpoolBehavior.Throw"/>, its default. A record that any other sink
-    /// reports as <see cref="AuditWriteResult.Dropped"/> returns normally.
+    /// <see cref="Audit.EncryptedSpool.FullSpoolBehavior.Throw"/>, its default. Without
+    /// <c>AddEncryptedSpoolAuditSink</c> a record the sink reports as <see cref="AuditWriteResult.Dropped"/>
+    /// returns normally; a sink that replaces the spool's after that call keeps its option.
     /// </exception>
     ValueTask AuditAsync(AuditEvent auditEvent);
 
@@ -41,7 +42,9 @@ public interface IAuditLogger<T>
     /// The encrypted spool is full and dropped the record, and
     /// <see cref="Audit.EncryptedSpool.EncryptedSpoolOptions.FullSpoolBehavior"/> is
     /// <see cref="Audit.EncryptedSpool.FullSpoolBehavior.Throw"/>, its default; <paramref name="log"/> is not
-    /// invoked. A record that any other sink reports as <see cref="AuditWriteResult.Dropped"/> returns normally.
+    /// invoked. Without <c>AddEncryptedSpoolAuditSink</c> a record the sink reports as
+    /// <see cref="AuditWriteResult.Dropped"/> returns normally; a sink that replaces the spool's after that call
+    /// keeps its option.
     /// </exception>
     ValueTask AuditAsync(AuditEvent auditEvent, Action<ILogger> log);
 }

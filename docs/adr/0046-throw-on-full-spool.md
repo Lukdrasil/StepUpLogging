@@ -3,7 +3,7 @@
 - Status: Accepted
 - Date: 2026-12-15
 - Issue: #118
-- Amends: ADR 0020 D6
+- Amends: ADR 0020 D6, ADR 0016 D2 and Consequences
 
 ## Context
 
@@ -41,8 +41,11 @@ that does not throw.
 because a call site meets it through `IAuditLogger<T>`. Its constructor is public so a consumer can test its own error
 mapping. The host decides the status and the `Retry-After`.
 
-**D4. Only the spool has the option, and only the spool throws.** A custom sink that returns `Dropped` behaves as
-before. Its author can throw from it, or not return `Dropped`, without help from the library.
+**D4. Only the spool has the option, and it belongs to the application, not to the sink instance.** Without
+`AddEncryptedSpoolAuditSink` a custom sink that returns `Dropped` behaves as before; its author can throw from it, or
+not return `Dropped`, without help from the library. A sink that replaces or wraps the spool's after that call follows
+the option too. Tying the policy to the sink's type would let a decorator around the spool turn the loss quiet again,
+and would stop a test double that returns `Dropped` from exercising the application's error mapping.
 
 **D5. The change ships as 10.0.0.** An application that upgrades without a change starts to see an exception where
 `AuditAsync` returned. `MIGRATION.md` says how to handle it and how to keep the 9.x behavior.
@@ -69,5 +72,6 @@ Rejected:
   record with a new `EventId`.
 - ADR 0020's fence holds: `Dropped`, and so this exception, answers only a spool at its cap. Every other failure keeps its
   own exception and its own counter.
-- A test that replaces the sink after `AddEncryptedSpoolAuditSink` keeps the application's policy, so a test double that
-  returns `Dropped` throws as the real sink would.
+- ADR 0016 D2 allows no `FailureMode` option, because a switch must not silence a sink's exception. This option does
+  not: exceptions propagate under both values. It decides only what `Dropped`, which was never an exception, looks like
+  at the call site, and the default is the loud one.

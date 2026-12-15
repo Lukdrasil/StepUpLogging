@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Lukdrasil.StepUpLogging.Audit.EncryptedSpool;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
@@ -30,10 +31,7 @@ public class FullSpoolBehaviorTests
             builder.Services.AddSingleton<IAuditPayloadEncryptor, FakeAuditPayloadEncryptor>();
             builder.AddEncryptedSpoolAuditSink(options =>
             {
-                options.SpoolDirectory = Path.Combine(_root.FullPath, "spool");
-                options.EndpointBaseUrl = "https://audit.example/api";
-                options.ModuleName = "orders-api";
-                options.Version = "4.0.0";
+                SetRequiredOptions(options, _root);
                 options.SpoolMaxEntries = 1;
                 configure?.Invoke(options);
             });
@@ -80,6 +78,14 @@ public class FullSpoolBehaviorTests
     }
 
     private static AuditEvent CancelOrder() => AuditEvent.Denied("order.cancel", "user-42", "user");
+
+    private static void SetRequiredOptions(EncryptedSpoolOptions options, TempSpoolDirectory root)
+    {
+        options.SpoolDirectory = Path.Combine(root.FullPath, "spool");
+        options.EndpointBaseUrl = "https://audit.example/api";
+        options.ModuleName = "orders-api";
+        options.Version = "4.0.0";
+    }
 
     private static void Drop(EncryptedSpoolOptions options) => options.FullSpoolBehavior = FullSpoolBehavior.Drop;
 
@@ -174,6 +180,37 @@ public class FullSpoolBehaviorTests
         Assert.NotEqual(dropped.EventId, Assert.Single(host.SpooledEventIds()));
         Assert.Equal(1, meter.Total("audit_events_total"));
         Assert.Equal(0, meter.Total("audit_events_dropped_total"));
+    }
+
+    [Theory]
+    [InlineData(FullSpoolBehavior.Throw, true)]
+    [InlineData(FullSpoolBehavior.Drop, false)]
+    public async Task AuditAsync_SinkReplacedAfterTheSpool_FollowsTheSpoolsOption(FullSpoolBehavior behavior, bool throws)
+    {
+        using var root = new TempSpoolDirectory();
+        var builder = TestHosts.NewBuilder();
+        builder.AddStepUpLogging();
+        builder.Services.AddSingleton<IAuditPayloadEncryptor, FakeAuditPayloadEncryptor>();
+        builder.AddEncryptedSpoolAuditSink(options =>
+        {
+            SetRequiredOptions(options, root);
+            options.FullSpoolBehavior = behavior;
+        });
+        builder.Services.RemoveAll<IAuditEventSink>();
+        builder.AddAuditLogging<DroppingAuditSink>(ServiceLifetime.Singleton);
+        using var host = builder.Build();
+        using var scope = host.Services.CreateScope();
+        var auditLogger = scope.ServiceProvider.GetRequiredService<IAuditLogger<FullSpoolBehaviorTests>>();
+
+        var thrown = await Record.ExceptionAsync(async () => await auditLogger.AuditAsync(CancelOrder()));
+
+        Assert.Equal(throws, thrown is AuditRecordDroppedException);
+        Assert.Equal(throws, thrown is not null);
+    }
+
+    private sealed class DroppingAuditSink : IAuditEventSink
+    {
+        public ValueTask<AuditWriteResult> WriteAsync(AuditEvent auditEvent) => ValueTask.FromResult(AuditWriteResult.Dropped);
     }
 
     /// <summary>The Critical lines of two drops in one window and one in the next.</summary>

@@ -790,6 +790,10 @@ public sealed class OrderService(IAuditLogger<OrderService> audit, IOrderReposit
 }
 ```
 
+Here the order is already cancelled when `AuditAsync` runs, so an exception from it cannot undo the cancellation. If
+an operation without an audit record must not succeed, make both calls inside one transaction and commit after the
+audit write.
+
 ### Understanding the Companion Log
 
 The optional `log` parameter lets you emit a log event alongside the audit record:

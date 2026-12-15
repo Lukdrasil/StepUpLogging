@@ -1,6 +1,7 @@
 # Migrating to v10.0.0
 
-Nothing changes for an application that does not call `AddEncryptedSpoolAuditSink`.
+The API and the behaviour change only for an application that calls `AddEncryptedSpoolAuditSink`. The updated dependencies
+can ask any project to raise a direct `Microsoft.Extensions.Telemetry.Abstractions` reference (NU1605); see CHANGELOG.md.
 
 ## A full encrypted spool throws
 
@@ -13,7 +14,8 @@ metrics and the health check said so. Those are unchanged.
 **Migrate.** Check that each audited operation may fail here: audit before the commit or inside the transaction, and
 do not swallow the exception. Map it to a response, for example `503` with `Retry-After`; the README section "When the
 spool is full" has a handler. Background work that audits sees the exception too. An application that wrapped the sink
-to throw on `AuditWriteResult.Dropped` can remove the wrapper.
+to throw on `AuditWriteResult.Dropped` can remove the wrapper. A sink or test double that replaces or wraps the spool's
+after `AddEncryptedSpoolAuditSink` follows `FullSpoolBehavior` too, so returning `Dropped` from it throws.
 
 To keep the 9.x behaviour:
 
