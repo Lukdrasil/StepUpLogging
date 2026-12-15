@@ -120,6 +120,10 @@ application running by losing audit silently. This ADR rejects every one of them
      drop arrives, when a record is stored again, or when the sink is disposed. No drop goes
      unreported, and the counter still counts each one. Fifty drops used to be fifty log lines
      written on the business path of a host that is already struggling.
+   - > **Amended (2026-12-15, ADR 0046):** dropping stays the default, and a consumer can opt in to hear of it at the
+     call site. With `FullSpoolBehavior = Throw`, `AuditAsync` throws `AuditRecordDroppedException` for the dropped
+     record. The sink still returns `Dropped`, the log and the counters are the same, and core throws only after it
+     has counted the drop.
 
 7. **A permanently rejected record is dead-lettered, loudly.** The delivery contract is ours to
    define (app2 conforms to it): `POST {base}/audit` with one envelope per request; **2xx** means
@@ -242,6 +246,7 @@ application running by losing audit silently. This ADR rejects every one of them
 - **Throwing when the spool is full.** Strictly consistent with ADR 0016 D2 and with every other
   failure path here, and it guarantees no operation ever completes unaudited — but it converts a
   sustained app2 outage into a total application outage.
+  - > **Amended (2026-12-15, ADR 0046):** still rejected as the default, now available as an opt-in.
 - **Falling back to `ToString()` for values that will not serialize.** The business operation would
   never fail because of audit, at the price of an audit record that has quietly lost its structure
   — and someone will rely on that record during an investigation.

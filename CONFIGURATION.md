@@ -464,6 +464,7 @@ The sink encrypts each record through your `IAuditPayloadEncryptor`, then writes
 | `MaxPayloadBytes` | int | `65536` (64 KB) | The largest record accepted. A bigger record fails at the call that wrote it, before anything is encrypted or spooled. Must be greater than 0. |
 | `SpoolMaxBytes` | long | `268435456` (256 MB) | Size cap of the spool. When the spool reaches this or `SpoolMaxEntries`, new records are dropped and each drop is logged at Critical. Must be greater than 0. |
 | `SpoolMaxEntries` | int | `100000` | Record count cap of the spool. Must be greater than 0. |
+| `FullSpoolBehavior` | `Drop` or `Throw` | `Drop` | What the call that wrote a record sees when a full spool drops it. `Drop` returns normally, so an endpoint that stays down does not fail your operations. `Throw` throws `AuditRecordDroppedException`, for apps where an operation without an audit record must not succeed (ADR 0046). The log and the metrics are the same for both. |
 | `SpoolFullRecheckInterval` | TimeSpan | 1 second | How often a full spool is measured on disk again, so room freed by the worker is noticed. Also the window in which dropped records are logged as one Critical summary line instead of one line each. Must be greater than 0. |
 
 ### Delivery

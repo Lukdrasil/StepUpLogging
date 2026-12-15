@@ -6,6 +6,11 @@ Releases from 1.8.0 onward are recorded here. Entries backfilled from each relea
 `PackageReleaseNotes` and, where those were not updated per release, from the commits between tags.
 Tags before 1.8.0 predate this file.
 
+## [Unreleased]
+
+### Added
+- `EncryptedSpoolOptions.FullSpoolBehavior` (`Drop`, `Throw`, default `Drop`). With `Throw`, both `IAuditLogger<T>.AuditAsync` overloads throw the new `AuditRecordDroppedException`, which carries the record's `EventId`, when a full spool drops the record, so an application can refuse an operation that has no audit record. The drop is still logged at Critical and counted on `audit_events_dropped_total` and `audit_spool_rejected_full_total`, not on `audit_write_failures_total`. The default behaves as in 9.3.0. See ADR 0046.
+
 ## [9.3.0] - 2026-12-03
 
 ### Changed

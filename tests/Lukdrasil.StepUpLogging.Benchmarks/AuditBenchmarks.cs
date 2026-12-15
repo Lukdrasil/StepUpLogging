@@ -38,7 +38,8 @@ public class AuditBenchmarks
                 _sink,
                 new FixedHttpContextAccessor { HttpContext = WithHttpContext ? BenchmarkFixtures.Request(headerCount: 8) : null },
                 new StepUpSettings(new StepUpLoggingOptions()),
-                BenchmarkFixtures.SamplePatterns()),
+                BenchmarkFixtures.SamplePatterns(),
+                new DroppedRecordPolicy(Throws: false)),
             NullLogger<AuditBenchmarks>.Instance);
         _event = SpoolBenchmarkSupport.AuditedOperation() with { Data = BenchmarkFixtures.AuditData(DataEntries) };
 

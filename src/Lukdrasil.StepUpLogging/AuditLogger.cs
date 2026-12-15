@@ -44,12 +44,14 @@ internal sealed class AuditTrail(
     IAuditEventSink sink,
     IHttpContextAccessor httpContextAccessor,
     StepUpSettings settings,
-    CompiledRedactionPatterns redactionPatterns)
+    CompiledRedactionPatterns redactionPatterns,
+    DroppedRecordPolicy droppedRecordPolicy)
 {
     /// <summary>
     /// Writes <paramref name="auditEvent"/>, enriched with its id, time, trace and request context, then, only after a
     /// Stored write, runs <paramref name="companionLog"/> on <paramref name="logger"/> in an immediate scope.
     /// </summary>
+    /// <exception cref="AuditRecordDroppedException">The sink dropped the record and the <see cref="DroppedRecordPolicy"/> says to throw.</exception>
     internal async ValueTask WriteThenLogAsync(AuditEvent auditEvent, ILogger logger, Action<ILogger>? companionLog)
     {
         var record = Enrich(auditEvent);
@@ -77,6 +79,9 @@ internal sealed class AuditTrail(
 
             case AuditWriteResult.Dropped:
                 AuditMetrics.EventsDroppedCounter.Add(1, outcomeTag);
+                // Counted first and thrown outside the catch above, so a drop the caller hears about
+                // is still a drop on the counters and never a write failure (ADR 0046 D2).
+                if (droppedRecordPolicy.Throws) throw new AuditRecordDroppedException(record.EventId);
                 return;
 
             // Thrown outside the catch above on purpose: audit_write_failures_total means the sink
@@ -145,6 +150,12 @@ internal sealed class AuditTrail(
         _ => "Unknown"
     };
 }
+
+/// <summary>
+/// Whether <see cref="AuditTrail"/> throws <see cref="AuditRecordDroppedException"/> once it has counted a record
+/// the sink dropped. Registered as not throwing unless the sink's own registration decides otherwise (ADR 0046 D2).
+/// </summary>
+internal sealed record DroppedRecordPolicy(bool Throws);
 
 /// <summary>The audit meter and its instruments, created once for the process.</summary>
 /// <remarks>

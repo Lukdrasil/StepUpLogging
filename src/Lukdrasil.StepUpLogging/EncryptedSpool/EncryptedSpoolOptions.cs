@@ -69,6 +69,16 @@ public sealed class EncryptedSpoolOptions
     public int SpoolMaxEntries { get; set; } = 100_000;
 
     /// <summary>
+    /// What the call site sees when its record is dropped because the spool is full. The default,
+    /// <see cref="FullSpoolBehavior.Drop"/>, returns normally, so a long receiver outage does not fail the
+    /// audited operations (ADR 0020 D6). <see cref="FullSpoolBehavior.Throw"/> makes
+    /// <see cref="IAuditLogger{T}"/> throw <see cref="AuditRecordDroppedException"/>, for an application
+    /// where an operation without an audit record must not succeed (ADR 0046). The Critical log and the
+    /// metrics are the same for both.
+    /// </summary>
+    public FullSpoolBehavior FullSpoolBehavior { get; set; } = FullSpoolBehavior.Drop;
+
+    /// <summary>
     /// The status the spool's health check reports from half the cap on, while writes still
     /// succeed. Unhealthy by default: a spool that stopped draining is on its way to losing audit
     /// records, and taking the instance out of rotation is cheaper than that (ADR 0020 D5).

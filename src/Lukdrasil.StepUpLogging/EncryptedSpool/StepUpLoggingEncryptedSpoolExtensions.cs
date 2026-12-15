@@ -100,6 +100,10 @@ public static class StepUpLoggingEncryptedSpoolExtensions
 
         AddDeliveryHttpClient(builder.Services);
 
+        // The sink reports Dropped whatever the option says; AuditTrail does the throwing, after it
+        // has counted the drop (ADR 0046 D2).
+        builder.Services.AddSingleton(sp =>
+            new DroppedRecordPolicy(Throws: SpoolOptions(sp).FullSpoolBehavior == FullSpoolBehavior.Throw));
         builder.AddAuditLogging<EncryptedSpoolAuditSink>(ServiceLifetime.Singleton);
         builder.Services.AddHostedService<DrainWorker>();
         builder.Services.AddHealthChecks().AddCheck<EncryptedSpoolHealthCheck>(HealthCheckName, tags: [HealthCheckTag]);
