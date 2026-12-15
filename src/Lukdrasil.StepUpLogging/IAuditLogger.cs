@@ -14,6 +14,13 @@ public interface IAuditLogger<T>
     /// There is deliberately no <see cref="System.Threading.CancellationToken"/> parameter — see
     /// <see cref="IAuditEventSink.WriteAsync"/> for why an audit write must not be cancellable.
     /// </remarks>
+    /// <exception cref="AuditRecordDroppedException">
+    /// The encrypted spool is full and dropped the record, and
+    /// <see cref="Audit.EncryptedSpool.EncryptedSpoolOptions.FullSpoolBehavior"/> is
+    /// <see cref="Audit.EncryptedSpool.FullSpoolBehavior.Throw"/>, its default. Without
+    /// <c>AddEncryptedSpoolAuditSink</c> a record the sink reports as <see cref="AuditWriteResult.Dropped"/>
+    /// returns normally; a sink that replaces the spool's after that call keeps its option.
+    /// </exception>
     ValueTask AuditAsync(AuditEvent auditEvent);
 
     /// <summary>
@@ -31,5 +38,13 @@ public interface IAuditLogger<T>
     /// and allocation-free path those provide. Do not add a
     /// <c>(string template, params object?[] args)</c> convenience overload: it would defeat that.
     /// </remarks>
+    /// <exception cref="AuditRecordDroppedException">
+    /// The encrypted spool is full and dropped the record, and
+    /// <see cref="Audit.EncryptedSpool.EncryptedSpoolOptions.FullSpoolBehavior"/> is
+    /// <see cref="Audit.EncryptedSpool.FullSpoolBehavior.Throw"/>, its default; <paramref name="log"/> is not
+    /// invoked. Without <c>AddEncryptedSpoolAuditSink</c> a record the sink reports as
+    /// <see cref="AuditWriteResult.Dropped"/> returns normally; a sink that replaces the spool's after that call
+    /// keeps its option.
+    /// </exception>
     ValueTask AuditAsync(AuditEvent auditEvent, Action<ILogger> log);
 }

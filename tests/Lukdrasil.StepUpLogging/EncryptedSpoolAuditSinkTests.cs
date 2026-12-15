@@ -90,8 +90,9 @@ public class EncryptedSpoolAuditSinkTests
     private static SpoolEnvelope EnvelopeFor(AuditEvent auditEvent) =>
         new() { EventId = auditEvent.EventId, CreatedUtc = auditEvent.TimestampUtc, Payload = [] };
 
+    /// <summary>The records in the spool, those that concurrent writes committed together in one group file included.</summary>
     private static int SpooledRecordCount(TempSpoolDirectory spool) =>
-        Directory.GetFiles(spool.FullPath, "*.env").Length;
+        Directory.GetFiles(spool.FullPath).Where(SpoolFile.IsSpooled).Sum(SpoolFile.RecordCountOf);
 
     [Fact]
     public async Task WriteAsync_NormalRecord_HandsThePortThePayloadPinnedWithModuleNameAndVersion()
@@ -163,7 +164,7 @@ public class EncryptedSpoolAuditSinkTests
         using var spool = new TempSpoolDirectory();
         using var sink = CreateSink(OptionsFor(spool, options => options.SpoolMaxEntries = 1), new FakeAuditPayloadEncryptor());
         var auditLogger = new AuditLogger<EncryptedSpoolAuditSinkTests>(
-            new AuditTrail(sink, new HttpContextAccessor(), new StepUpSettings(new StepUpLoggingOptions()), new CompiledRedactionPatterns([])),
+            new AuditTrail(sink, new HttpContextAccessor(), new StepUpSettings(new StepUpLoggingOptions()), new CompiledRedactionPatterns([]), new DroppedRecordPolicy(Throws: false)),
             NullLogger<EncryptedSpoolAuditSinkTests>.Instance);
         await auditLogger.AuditAsync(AuditEvent.Success("order.cancel", "user-42", "user"));
 

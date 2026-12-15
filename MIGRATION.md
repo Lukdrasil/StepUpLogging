@@ -1,3 +1,32 @@
+# Migrating to v10.0.0
+
+The API and the behaviour change only for an application that calls `AddEncryptedSpoolAuditSink`. The updated dependencies
+can ask any project to raise a direct `Microsoft.Extensions.Telemetry.Abstractions` reference (NU1605); see CHANGELOG.md.
+
+## A full encrypted spool throws
+
+**What changed.** When the encrypted spool is full, both `IAuditLogger<T>.AuditAsync` overloads throw
+`AuditRecordDroppedException`. In 9.x they returned normally and the record was lost; only the Critical log, the
+metrics and the health check said so. Those are unchanged.
+
+**Why.** An operation without an audit record should not succeed unnoticed. See ADR 0046.
+
+**Migrate.** Check that each audited operation may fail here: audit before the commit or inside the transaction, and
+do not swallow the exception. Map it to a response, for example `503` with `Retry-After`; the README section "When the
+spool is full" has a handler. Background work that audits sees the exception too. An application that wrapped the sink
+to throw on `AuditWriteResult.Dropped` can remove the wrapper. A sink or test double that replaces or wraps the spool's
+after `AddEncryptedSpoolAuditSink` follows `FullSpoolBehavior` too, so returning `Dropped` from it throws.
+
+To keep the 9.x behaviour:
+
+```csharp
+builder.AddEncryptedSpoolAuditSink(options =>
+{
+    // ... the required options
+    options.FullSpoolBehavior = FullSpoolBehavior.Drop;
+});
+```
+
 # Migrating to v9.2.0
 
 ## A client error request logs the caller's full address

@@ -135,6 +135,8 @@ public static class StepUpLoggingExtensions
         // dependency rather than an optional one.
         builder.Services.AddHttpContextAccessor();
         builder.Services.Add(new ServiceDescriptor(typeof(IAuditEventSink), typeof(TSink), sinkLifetime));
+        // TryAdd: a sink with an option for it (AddEncryptedSpoolAuditSink) registers its own first.
+        builder.Services.TryAddSingleton(new DroppedRecordPolicy(Throws: false));
         // Scoped regardless of the sink's lifetime: the audit logger reads per-request context.
         builder.Services.AddScoped<AuditTrail>();
         builder.Services.AddScoped(typeof(IAuditLogger<>), typeof(AuditLogger<>));

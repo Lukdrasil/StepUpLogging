@@ -790,6 +790,10 @@ public sealed class OrderService(IAuditLogger<OrderService> audit, IOrderReposit
 }
 ```
 
+Here the order is already cancelled when `AuditAsync` runs, so an exception from it cannot undo the cancellation. If
+an operation without an audit record must not succeed, make both calls inside one transaction and commit after the
+audit write.
+
 ### Understanding the Companion Log
 
 The optional `log` parameter lets you emit a log event alongside the audit record:
@@ -824,7 +828,7 @@ The library does **not** copy the `Data` dictionary — if your sink buffers the
 
 The audit meter `StepUpLogging.Audit` provides:
 - `audit_events_total{outcome}` — count of records written, grouped by outcome (Success, Failure, Denied). Moves only for a `Stored` write.
-- `audit_events_dropped_total{outcome}` — count of records a sink deliberately discarded (returned `AuditWriteResult.Dropped`), e.g. under back-pressure. No companion log is written for these, and `audit_events_total` does not move.
+- `audit_events_dropped_total{outcome}` — count of records a sink deliberately discarded (returned `AuditWriteResult.Dropped`), e.g. under back-pressure. No companion log is written for these, and `audit_events_total` does not move. A full encrypted spool counts here too, even though `AuditAsync` then throws by default.
 - `audit_write_failures_total` — count of sink writes that threw.
 
 **Zero audit events over a period is itself an alarm** — it indicates your audit stopped working. Query for the *rate* of `audit_events_total` over a rolling window:
@@ -982,6 +986,7 @@ custom handler to that client, register it after `AddEncryptedSpoolAuditSink`.
 | `MaxPayloadBytes` | 64 KB | Largest serialized record accepted. Over it, `AuditAsync` throws at the call site — nothing is encrypted or spooled. |
 | `SpoolMaxBytes` | 256 MB | Spool size cap. Reaching either this or `SpoolMaxEntries` starts dropping new records. |
 | `SpoolMaxEntries` | 100 000 | Spool record-count cap. |
+| `FullSpoolBehavior` | `Throw` | What the call site sees when a full spool drops its record: `Throw` throws `AuditRecordDroppedException`, `Drop` returns normally. See [When the spool is full](#when-the-spool-is-full). |
 | `SpoolFullRecheckInterval` | 1 s | How often a spool found full is measured against the disk again (a refused write costs no directory scan in between), and the window in which dropped records are logged as one Critical summary instead of one line each. Must be greater than zero. |
 | `DrainInterval` | 5 s | How often the drain worker looks for records, and the first wait it backs off from. |
 | `MaxDrainBackoff` | 5 min | Ceiling the wait doubles up to while the endpoint keeps failing. |
@@ -993,6 +998,50 @@ custom handler to that client, register it after `AddEncryptedSpoolAuditSink`.
 | `OldestRecordStatus` | `Degraded` | The status reported once the oldest record is older than `OldestRecordMaxAge`. |
 | `SpoolWarnStatus`, `SpoolFullStatus`, `UnreachableStatus` | see [Health check](#health-check) | The statuses the health check reports. |
 | `ConfigureProducerCredentials` | none | Sets credentials on the delivery `HttpClient`, as above. |
+
+### When the spool is full
+
+A spool at its cap cannot store new records. Both `AuditAsync` overloads then throw
+`AuditRecordDroppedException`, which carries the record's `EventId`, so an operation without an audit record
+does not succeed unnoticed (ADR 0046). Each dropped record is reported at Critical and counted on
+`audit_events_dropped_total` and `audit_spool_rejected_full_total`, not on `audit_write_failures_total`, and
+no companion log is written.
+
+The exception knows nothing of HTTP, so map it yourself:
+
+```csharp
+public sealed class AuditDroppedHandler : IExceptionHandler
+{
+    public ValueTask<bool> TryHandleAsync(HttpContext context, Exception exception, CancellationToken cancellationToken)
+    {
+        if (exception is not AuditRecordDroppedException) return ValueTask.FromResult(false);
+
+        context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+        context.Response.Headers.RetryAfter = "30";
+        return ValueTask.FromResult(true);
+    }
+}
+
+builder.Services.AddExceptionHandler<AuditDroppedHandler>();
+builder.Services.AddProblemDetails();
+app.UseExceptionHandler();
+```
+
+Audit before you commit the operation, or inside its transaction: an exception after the commit cannot undo
+it. While the spool is full, every audited operation fails; the next one after the drain frees room succeeds.
+Size `SpoolMaxBytes` and `SpoolMaxEntries` for the longest endpoint outage you want to ride out, and alert on
+the health check, which by default reports `Unhealthy` from half the cap.
+
+If your application must keep working through such an outage and you accept operations without an audit
+record, turn the exception off. `AuditAsync` then returns normally; the log and the metrics stay the same:
+
+```csharp
+builder.AddEncryptedSpoolAuditSink(options =>
+{
+    // ... the required options
+    options.FullSpoolBehavior = FullSpoolBehavior.Drop;
+});
+```
 
 ### The encryption port
 

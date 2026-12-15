@@ -24,6 +24,7 @@ internal sealed class EncryptedSpoolOptionsValidator : IValidateOptions<Encrypte
         RequirePositive(options.MaxPayloadBytes, nameof(EncryptedSpoolOptions.MaxPayloadBytes), failures);
         RequirePositive(options.SpoolMaxBytes, nameof(EncryptedSpoolOptions.SpoolMaxBytes), failures);
         RequirePositive(options.SpoolMaxEntries, nameof(EncryptedSpoolOptions.SpoolMaxEntries), failures);
+        RequireDefined(options.FullSpoolBehavior, nameof(EncryptedSpoolOptions.FullSpoolBehavior), failures);
         RequirePositive(options.DrainInterval, nameof(EncryptedSpoolOptions.DrainInterval), failures);
         RequirePositive(options.MaxDrainBackoff, nameof(EncryptedSpoolOptions.MaxDrainBackoff), failures);
         RequirePositive(options.ShutdownDrainTimeout, nameof(EncryptedSpoolOptions.ShutdownDrainTimeout), failures);
@@ -58,6 +59,15 @@ internal sealed class EncryptedSpoolOptionsValidator : IValidateOptions<Encrypte
         if (value.CompareTo(default) <= 0)
         {
             failures.Add($"{nameof(EncryptedSpoolOptions)}.{optionName} must be greater than zero.");
+        }
+    }
+
+    private static void RequireDefined<TEnum>(TEnum value, string optionName, List<string> failures)
+        where TEnum : struct, Enum
+    {
+        if (!Enum.IsDefined(value))
+        {
+            failures.Add($"{nameof(EncryptedSpoolOptions)}.{optionName} must be one of {string.Join(", ", Enum.GetNames<TEnum>())}.");
         }
     }
 

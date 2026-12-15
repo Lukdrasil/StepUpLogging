@@ -6,6 +6,15 @@ Releases from 1.8.0 onward are recorded here. Entries backfilled from each relea
 `PackageReleaseNotes` and, where those were not updated per release, from the commits between tags.
 Tags before 1.8.0 predate this file.
 
+## [10.0.0] - 2026-12-15
+
+### Changed
+- **Breaking: `AuditAsync` throws when a full encrypted spool drops the record.** Both `IAuditLogger<T>.AuditAsync` overloads throw the new `AuditRecordDroppedException`, which carries the record's `EventId`, so an operation without an audit record does not succeed unnoticed. The drop is still logged at Critical and counted on `audit_events_dropped_total` and `audit_spool_rejected_full_total`, not on `audit_write_failures_total`. Set `EncryptedSpoolOptions.FullSpoolBehavior` to `Drop` to keep the 9.x behaviour. Without `AddEncryptedSpoolAuditSink`, a custom sink that returns `AuditWriteResult.Dropped` is not affected; a sink that replaces or wraps the spool's after that call follows `FullSpoolBehavior` too. See MIGRATION.md and ADR 0046.
+- Dependencies: OpenTelemetry.Extensions.Hosting and OpenTelemetry.Exporter.OpenTelemetryProtocol 1.22.0, Serilog.Formatting.Compact 3.1.0, Serilog.Sinks.Async 2.2.0, Serilog.Sinks.OpenTelemetry 4.3.1; on `net11.0` also Serilog.AspNetCore 11.0.1 and Microsoft.Extensions.Http.Resilience 11.1.0. On `net10.0` those two stay at 10.0.0 and 10.11.1, so a .NET 10 project keeps the 10.x Microsoft.Extensions packages. A project that references `Microsoft.Extensions.Telemetry.Abstractions` directly at a lower version than the one Microsoft.Extensions.Http.Resilience brings gets restore error NU1605 and should raise that reference.
+
+### Added
+- `EncryptedSpoolOptions.FullSpoolBehavior` (`Throw`, `Drop`, default `Throw`).
+
 ## [9.3.0] - 2026-12-03
 
 ### Changed

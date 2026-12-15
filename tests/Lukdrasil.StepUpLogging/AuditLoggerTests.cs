@@ -163,7 +163,7 @@ public class AuditLoggerTests
             AuditCategoryLogger = _loggerFactory.CreateLogger<AuditLoggerTests>();
 
             AuditLogger = new AuditLogger<AuditLoggerTests>(
-                new AuditTrail(sink, new HttpContextAccessor { HttpContext = httpContext }, new StepUpSettings(options), patterns),
+                new AuditTrail(sink, new HttpContextAccessor { HttpContext = httpContext }, new StepUpSettings(options), patterns, new DroppedRecordPolicy(Throws: false)),
                 AuditCategoryLogger);
         }
 

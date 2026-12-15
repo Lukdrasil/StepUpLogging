@@ -90,6 +90,7 @@ public class EncryptedSpoolRegistrationTests
         Case(o => o.MaxDrainBackoff = TimeSpan.Zero, nameof(EncryptedSpoolOptions.MaxDrainBackoff)),
         Case(o => o.ShutdownDrainTimeout = TimeSpan.Zero, nameof(EncryptedSpoolOptions.ShutdownDrainTimeout)),
         Case(o => o.UnreadableRetryLimit = 0, nameof(EncryptedSpoolOptions.UnreadableRetryLimit)),
+        Case(o => o.FullSpoolBehavior = (FullSpoolBehavior)7, nameof(EncryptedSpoolOptions.FullSpoolBehavior)),
         Case(o => o.DeliveryTimeout = TimeSpan.Zero, nameof(EncryptedSpoolOptions.DeliveryTimeout)),
         Case(o => o.DeliveryTimeout = TimeSpan.FromSeconds(-5), nameof(EncryptedSpoolOptions.DeliveryTimeout)),
     ];
