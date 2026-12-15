@@ -109,6 +109,7 @@ Three facts about the existing pipeline constrain the answer:
    > `PathPropertyRedactionEnricher` (amendment to D4) is gated with the rest of `ApplyCommonEnrichers`;
    > the gate lets every exported or held event through, so redaction of exported events is unchanged.
    > The gate is off when the `configure` hook or `Serilog:AuditTo` puts a sink on the root.
+   > (Since 2026-12-15, ADR 0047, only the `configure` hook.)
 
    > **Amended (2026-10-09, redaction gate):** the paragraph above no longer holds for `RedactionEnricher`.
    > It is registered last, still after the consumer hook and the library's own enrichers, but inside

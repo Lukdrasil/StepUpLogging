@@ -9,13 +9,18 @@ namespace Lukdrasil.StepUpLogging.Tests;
 public static class KeyedCaptureSink
 {
     private static readonly ConcurrentDictionary<string, ConcurrentQueue<LogEvent>> Captured = new();
+    private static readonly ConcurrentDictionary<string, int> Disposed = new();
 
-    public static LoggerConfiguration StepUpCapture(this LoggerSinkConfiguration sinkConfiguration, string key)
-        => sinkConfiguration.Sink(new Sink(Captured.GetOrAdd(key, _ => new ConcurrentQueue<LogEvent>())));
+    public static LoggerConfiguration StepUpCapture(this LoggerSinkConfiguration sinkConfiguration, string key, LoggingLevelSwitch? levelSwitch = null)
+        => sinkConfiguration.Sink(new Sink(Captured.GetOrAdd(key, _ => new ConcurrentQueue<LogEvent>())), levelSwitch: levelSwitch);
 
     /// <summary>Audit-sink form of <c>StepUpCapture</c>: captures the events an audit sink receives under <paramref name="key"/>.</summary>
-    public static LoggerConfiguration StepUpAuditCapture(this LoggerAuditSinkConfiguration auditSinkConfiguration, string key)
-        => auditSinkConfiguration.Sink(new Sink(Captured.GetOrAdd(key, _ => new ConcurrentQueue<LogEvent>())));
+    public static LoggerConfiguration StepUpAuditCapture(
+        this LoggerAuditSinkConfiguration auditSinkConfiguration,
+        string key,
+        LogEventLevel restrictedToMinimumLevel = LevelAlias.Minimum,
+        LoggingLevelSwitch? levelSwitch = null)
+        => auditSinkConfiguration.Sink(new AuditSink(key, Captured.GetOrAdd(key, _ => new ConcurrentQueue<LogEvent>())), restrictedToMinimumLevel, levelSwitch);
 
     /// <summary>Records a snapshot of every event that reaches the root logger under <paramref name="key"/>, without filtering any.</summary>
     public static LoggerConfiguration RootProbe(this LoggerFilterConfiguration filterConfiguration, string key)
@@ -36,7 +41,14 @@ public static class KeyedCaptureSink
     public static LogEvent[] Events(string key)
         => Captured.TryGetValue(key, out var events) ? events.ToArray() : [];
 
-    public static void Forget(string key) => Captured.TryRemove(key, out _);
+    /// <summary>How many times the audit sinks capturing under <paramref name="key"/> were disposed.</summary>
+    public static int DisposeCount(string key) => Disposed.GetValueOrDefault(key);
+
+    public static void Forget(string key)
+    {
+        Captured.TryRemove(key, out _);
+        Disposed.TryRemove(key, out _);
+    }
 
     private static LogEvent Snapshot(LogEvent logEvent)
         => new(
@@ -49,5 +61,12 @@ public static class KeyedCaptureSink
     private sealed class Sink(ConcurrentQueue<LogEvent> events) : ILogEventSink
     {
         public void Emit(LogEvent logEvent) => events.Enqueue(logEvent);
+    }
+
+    private sealed class AuditSink(string key, ConcurrentQueue<LogEvent> events) : ILogEventSink, IDisposable
+    {
+        public void Emit(LogEvent logEvent) => events.Enqueue(logEvent);
+
+        public void Dispose() => Disposed.AddOrUpdate(key, 1, (_, count) => count + 1);
     }
 }

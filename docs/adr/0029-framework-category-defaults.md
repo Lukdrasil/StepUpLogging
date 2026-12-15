@@ -29,6 +29,7 @@ pre-error buffer:
 | `Microsoft.AspNetCore.Routing` | Warning | no |
 | `Microsoft.AspNetCore.Mvc` | Warning | no |
 | `Microsoft.AspNetCore.Http.HttpResults` | Warning | no |
+| `Microsoft.AspNetCore.Http.Result` | Warning | no |
 | `Microsoft.AspNetCore.StaticFiles` | Warning | no |
 | `Microsoft.AspNetCore.Cors` | Warning | yes |
 | `System.Net.Http.HttpClient` | Warning | no |
@@ -43,6 +44,10 @@ explains the failing request. Authentication, Authorization, Antiforgery, Kestre
 health checks, `Microsoft.Hosting.Lifetime` and gRPC are not listed: their `Information` events are rare
 or explain a failure. The floors never pass `Warning`, so no framework `Warning`, `Error` or `Fatal` is
 hidden, and the buffer exclusion applies below `Warning` only, as in ADR 0028 D2.
+
+> **Amended (2026-12-15):** `Microsoft.AspNetCore.Http.Result` was added. `Results.Ok`, `Results.Json` and the other
+> minimal API results log under it (`Microsoft.AspNetCore.Http.Result.OkObjectResult`), not under `HttpResults`, so
+> their `Setting HTTP status code` and `Writing value` lines were still exported during a step-up.
 
 **D2. A scalar preset, not seeded collections.** The configuration binder adds keys to an existing
 dictionary and cannot remove one, and a JSON `{}` or `[]` binds nothing into a collection that already

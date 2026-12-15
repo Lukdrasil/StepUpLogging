@@ -96,7 +96,7 @@ per-property cost, so the **Hypothesis** above stays a hypothesis.
 are those of the plain Serilog logger. The `Redaction` scenario: 659 ns and 496 B (1209 ns, 1512 B before);
 `RedactionEnricher` still ran on a dropped event then. It is gated now (follow-up 3): 341 ns and 424 B against
 618 ns and 496 B in the run that measured it ([results-redaction.md](results-redaction.md)). A consumer root sink (the `configure`
-hook) or a `Serilog:AuditTo` sink keeps the enrichers on: `ConsumerRootSink` measures 691 ns and 1360 B, the
+hook) keeps the enrichers on (a `Serilog:AuditTo` sink did too until 10.1, ADR 0047): `ConsumerRootSink` measures 691 ns and 1360 B, the
 cost before the gate. The same Debug call through `Microsoft.Extensions.Logging` (`MelDebugDropped`) is
 389 ns and 408 B. The roughly 100 to 130 ns that remain over the plain logger (343 ns against 214.5 ns in
 that run's plain row, which has an `Error` of 637 ns, and 243 ns in the ladder's) are not separated by a

@@ -1,6 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Lukdrasil.StepUpLogging.Tests;
 
@@ -52,6 +60,51 @@ public class FrameworkCategoryDefaultsTests
             "FCD_HOSTING_LIVE_INFO");
 
         Assert.Equal(0, counts["FCD_HOSTING_LIVE_INFO"]);
+    }
+
+    [Fact]
+    public async Task MinimalApiResults_AtSwitchInformation_ExportNoResultLines()
+    {
+        var captureKey = Guid.NewGuid().ToString("N");
+        try
+        {
+            var builder = WebApplication.CreateBuilder();
+            builder.WebHost.UseTestServer();
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["SerilogStepUp:EnableOtlpExporter"] = "false",
+                ["SerilogStepUp:BaseLevel"] = "Information",
+                ["Serilog:Using:0"] = typeof(KeyedCaptureSink).Assembly.GetName().Name,
+                ["Serilog:WriteTo:0:Name"] = nameof(KeyedCaptureSink.StepUpCapture),
+                ["Serilog:WriteTo:0:Args:key"] = captureKey,
+            });
+            builder.AddStepUpLogging();
+
+            await using (var app = builder.Build())
+            {
+                app.MapGet("/ok", () => Results.Ok(new { Id = 1 }));
+                app.MapGet("/json", () => Results.Json(new { Id = 1 }));
+                app.MapGet("/text", () => Results.Text("text"));
+                app.MapGet("/missing", () => Results.NotFound());
+                app.MapGet("/problem", () => Results.Problem());
+                app.MapGet("/log", (ILoggerFactory factory) => factory.CreateLogger(AppCategory).LogInformation("FCD_RESULTS_APP"));
+                await app.StartAsync(TestContext.Current.CancellationToken);
+                var client = app.GetTestClient();
+                foreach (var path in new[] { "/ok", "/json", "/text", "/missing", "/problem", "/log" })
+                {
+                    using var response = await client.GetAsync(path, TestContext.Current.CancellationToken);
+                }
+            }
+
+            Assert.Equal(1, KeyedCaptureSink.Count(captureKey, "FCD_RESULTS_APP"));
+            Assert.DoesNotContain(
+                KeyedCaptureSink.Events(captureKey).Select(e => e.Properties.GetValueOrDefault("SourceContext")?.ToString().Trim('"')),
+                category => category?.StartsWith("Microsoft.AspNetCore.Http.", StringComparison.Ordinal) == true);
+        }
+        finally
+        {
+            KeyedCaptureSink.Forget(captureKey);
+        }
     }
 
     [Fact]

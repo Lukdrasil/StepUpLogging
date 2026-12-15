@@ -19,6 +19,7 @@ internal static class FrameworkCategoryDefaultTable
         new("Microsoft.AspNetCore.Routing", LogEventLevel.Warning, KeptInBuffer: false),
         new("Microsoft.AspNetCore.Mvc", LogEventLevel.Warning, KeptInBuffer: false),
         new("Microsoft.AspNetCore.Http.HttpResults", LogEventLevel.Warning, KeptInBuffer: false),
+        new("Microsoft.AspNetCore.Http.Result", LogEventLevel.Warning, KeptInBuffer: false),
         new("Microsoft.AspNetCore.StaticFiles", LogEventLevel.Warning, KeptInBuffer: false),
         new("Microsoft.AspNetCore.Cors", LogEventLevel.Warning, KeptInBuffer: true),
         new("System.Net.Http.HttpClient", LogEventLevel.Warning, KeptInBuffer: false),

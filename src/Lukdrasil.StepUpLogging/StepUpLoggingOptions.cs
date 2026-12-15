@@ -258,10 +258,9 @@ public sealed class StepUpLoggingOptions
     /// string-valued scalar property on every such event, which is why <see cref="RedactionRegexes"/> is best
     /// kept short and each pattern narrow; when every pattern is linear-time and they share their options, one
     /// scan for the whole list replaces the per-pattern replaces on a value that matches none of them. The gate is
-    /// off when the <c>configure</c> hook is set or <c>Serilog:AuditTo</c> has an entry, and then the sweep runs on
-    /// every event that reaches the root. A root <c>Serilog:Filter</c> still sees the properties of a skipped
-    /// event unredacted; a filter only decides and exports nothing, but one that logs or forwards those properties
-    /// reads the raw values.
+    /// off when the <c>configure</c> hook is set, and then the sweep runs on every event that reaches the root. A
+    /// root <c>Serilog:Filter</c> still sees the properties of a skipped event unredacted; a filter only decides and
+    /// exports nothing, but one that logs or forwards those properties reads the raw values.
     ///
     /// What the sweep does NOT reach:
     /// <list type="bullet">
@@ -519,7 +518,8 @@ public sealed class StepUpLoggingOptions
     /// <summary>
     /// When true, the startup report writes its one Information line with the effective configuration to every
     /// output. Set it to false in a command-line tool, where that line is written once per command. The report's
-    /// Warnings (unknown keys, options with no effect) are written either way. Default: true.
+    /// Warnings (unknown keys, options with no effect, <c>Serilog:MinimumLevel:Override</c> entries that hide events)
+    /// are written either way. Default: true.
     /// </summary>
     public bool WriteStartupSummary { get; set; } = true;
 
@@ -567,7 +567,8 @@ public sealed class StepUpLoggingOptions
 
     /// <summary>
     /// Prefixes that keep their floor during <see cref="StepUpMode.Diagnostic"/>. Each non-blank entry
-    /// must be matched by a <see cref="CategoryFloors"/> key. Default: empty.
+    /// must be matched by a <see cref="CategoryFloors"/> key or, with <see cref="FrameworkCategoryDefaults"/>
+    /// <c>Recommended</c>, by a built-in default prefix. Default: empty.
     /// </summary>
     public string[] DiagnosticExemptCategories { get; set; } = [];
 

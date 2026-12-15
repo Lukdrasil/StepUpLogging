@@ -89,7 +89,7 @@ public class RedactionShortcutHostTests
     }
 
     [Fact]
-    public void AuditToSinkDebug_SecretNeverReachesCapture()
+    public void AuditToSink_SecretNeverReachesCapture()
     {
         var auditKey = Guid.NewGuid().ToString("N");
         try
@@ -101,9 +101,9 @@ public class RedactionShortcutHostTests
                     ["Serilog:AuditTo:0:Args:key"] = auditKey,
                 },
                 configure: null,
-                services => Logger(services).Debug(Template, "SHORTCUT_AUDITTO_DEBUG", SecretValue));
+                services => Logger(services).Warning(Template, "SHORTCUT_AUDITTO_WARN", SecretValue));
 
-            AssertCapturedRedacted(auditKey, "SHORTCUT_AUDITTO_DEBUG");
+            AssertCapturedRedacted(auditKey, "SHORTCUT_AUDITTO_WARN");
         }
         finally
         {

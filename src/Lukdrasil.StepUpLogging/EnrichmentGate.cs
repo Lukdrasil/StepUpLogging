@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Configuration;
 using Serilog;
 using Serilog.Core;
 using Serilog.Events;
@@ -44,18 +43,14 @@ internal sealed class EnrichmentGate(LoggingLevelSwitch levelSwitch, LogEventLev
         (int)LogEventLevel.Error);
 
     /// <summary>
-    /// Returns the predicate for the root enrichers. A consumer root sink (the configure hook) or a
-    /// <c>Serilog:AuditTo</c> sink sees every Verbose event, so either one keeps enrichment on for all.
+    /// Returns the predicate for the root enrichers. A consumer root sink (the configure hook) sees every Verbose
+    /// event, so it keeps enrichment on for all.
     /// </summary>
     internal static Func<LogEvent, bool> For(
         LoggingLevelSwitch levelSwitch,
         LogEventLevel stepUpLevel,
-        Action<IServiceProvider, LoggerConfiguration>? configure,
-        IConfiguration configuration)
-        => configure is not null || HasAuditSinks(configuration)
+        Action<IServiceProvider, LoggerConfiguration>? configure)
+        => configure is not null
             ? static _ => true
             : new EnrichmentGate(levelSwitch, stepUpLevel).Needs;
-
-    private static bool HasAuditSinks(IConfiguration configuration)
-        => configuration.GetSection("Serilog:AuditTo").GetChildren().Any();
 }

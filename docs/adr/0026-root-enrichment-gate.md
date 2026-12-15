@@ -5,6 +5,7 @@
 - Amends: ADR 0005, ADR 0015, ADR 0022 D5, ADR 0024 D4 (notes only; their decisions stand)
 - Amended 2026-10-09 (redaction gate): D1, D3 and D5 below; ADR 0001 and ADR 0022 D4, D5 and D7 carry their own amendments
 - Amended 2026-11-27 (ADR 0038): D3 and D7 below
+- Amended 2026-12-15 (ADR 0047): D2 below; wherever this ADR names `Serilog:AuditTo` as turning the gate off, only the `configure` hook does now
 
 ## Context
 
@@ -57,6 +58,9 @@ consumer sink added there, or an audit sink, receives every event at Verbose and
 properties it always had. The decision is made once, when the logger is built. Rejected: a stage logger
 that strips enrichment before a configure-hook sink, which changes what the hook receives; and leaving the
 gate on with a documented limitation, which silently removes properties from a sink that did not ask.
+
+> **Amended (2026-12-15, ADR 0047):** `Serilog:AuditTo` sinks are no longer on the root, so they no longer turn the
+> gate off. Only the `configure` hook does.
 
 **D3. `FromLogContext` and `AlwaysExportEnricher` run before the gate and are not gated.** `FromLogContext`
 comes first, so a `SourceContext` pushed through `LogContext` is there when `AlwaysExportEnricher` reads it

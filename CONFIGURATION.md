@@ -42,7 +42,7 @@ A few things to know:
 - **Names are case-insensitive.** `"baselevel"` works like `"BaseLevel"`. Level names are the Serilog ones: `Verbose`, `Debug`, `Information`, `Warning`, `Error`, `Fatal`.
 - **Invalid values stop the app.** The host refuses to start and the error names each bad key and the value it got (ADR 0007). A typo in a level name, a duration of 0 or a broken regex is caught at startup, not hours later.
 - **Options are read once at startup.** A change needs a restart.
-- **The startup report.** When the logger is built, the library writes one Information line with the effective configuration (mode, levels, outputs, client IP modes, request summary). It also writes a Warning for each key under `SerilogStepUp` that matches no option (often a typo), and a Warning for an option that has no effect. Examples: `ConsoleFormat` set while `EnableConsoleLogging` is false, `RedactLogEventProperties` set with no `RedactionRegexes`, or `RequestSummaryDetail` changed while no request summary is on, or `RequestSummaryOnError` set to `Omit` while `AlwaysLogRequestSummary` is false. It also warns when `StepUpLevel` or `DiagnosticLevel` is not more verbose than `BaseLevel`, because then stepping up changes nothing.
+- **The startup report.** When the logger is built, the library writes one Information line with the effective configuration (mode, levels, outputs, client IP modes, request summary). It also writes a Warning for each key under `SerilogStepUp` that matches no option (often a typo), and a Warning for an option that has no effect. Examples: `ConsoleFormat` set while `EnableConsoleLogging` is false, `RedactLogEventProperties` set with no `RedactionRegexes`, or `RequestSummaryDetail` changed while no request summary is on, or `RequestSummaryOnError` set to `Omit` while `AlwaysLogRequestSummary` is false. It also warns when `StepUpLevel` or `DiagnosticLevel` is not more verbose than `BaseLevel`, because then stepping up changes nothing, and for each `Serilog:MinimumLevel:Override` that hides events the library would export.
 
 The encrypted spool audit sink is the one exception. Its options are set only in code. See [Audit and the encrypted spool](#audit-and-the-encrypted-spool).
 
@@ -141,6 +141,7 @@ What `Recommended` does: these categories export only at `Warning` and above, ev
 | `Microsoft.AspNetCore.Routing` | no |
 | `Microsoft.AspNetCore.Mvc` | no |
 | `Microsoft.AspNetCore.Http.HttpResults` | no |
+| `Microsoft.AspNetCore.Http.Result` | no |
 | `Microsoft.AspNetCore.StaticFiles` | no |
 | `Microsoft.AspNetCore.Cors` | yes |
 | `System.Net.Http.HttpClient` | no |
@@ -538,17 +539,17 @@ OTEL_SERVICE_NAME=orders-api
 The library also reads the standard `Serilog` section with Serilog's own configuration reader. A few keys behave in a special way:
 
 - **`Serilog:WriteTo`**. Sinks declared here are attached behind the step-up gate, so they get the same events as the library's own outputs (ADR 0005).
-- **`Serilog:AuditTo`**. Sinks declared here are attached to the root logger and see every event, at every level. Having any entry here also makes the library enrich every event, instead of only the ones that will be exported (ADR 0026).
+- **`Serilog:AuditTo`**. Sinks declared here are attached behind the step-up gate too, so they get the same events as `Serilog:WriteTo` (ADR 0047). An exception from such a sink goes to Serilog's `SelfLog` and does not reach the code that logged. For an audit trail that must not lose a record, use `IAuditLogger<T>`.
 - **`Serilog:Using`**. Names extra Serilog assemblies. In a Native AOT app, any config-only sink or enricher outside the library's own set must be listed here (ADR 0035).
-- **`Serilog:MinimumLevel:Default`** is replaced. The root always runs at `Verbose`, so the buffer and the trigger see every event. Use `BaseLevel` instead. `Serilog:MinimumLevel:Override` entries still apply, and still reload when the file changes (ADR 0012). An event an override drops never reaches the buffer.
+- **`Serilog:MinimumLevel:Default`** is replaced. The root always runs at `Verbose`, so the buffer and the trigger see every event. Use `BaseLevel` instead. `Serilog:MinimumLevel:Override` entries still apply, and still reload when the file changes (ADR 0012). An override can only make a category quieter: the event it drops never reaches the step-up, the buffer or the trigger. The startup report warns about each override that hides events the library would export (ADR 0047). Use `CategoryFloors` instead; a floor cannot go above `Warning`, so keep an `Error` or `Fatal` override only for a category whose errors must not be logged.
 - `Enrich`, `Properties`, `Filter` and `Destructure` work as usual on the root.
+- **`Serilog:LevelSwitches`** and **`Serilog:FilterSwitches`**. A sink in `WriteTo` or `AuditTo` can name one. Such a switch can only hide events from that sink.
+
+No level and no sink declared in the `Serilog` section, and no `Logging:LogLevel` filter, makes the library export more than the `SerilogStepUp` options allow. `Logging:LogLevel` has no effect at all. One thing can still do it: an enricher in `Serilog:Enrich` that sets the library's own marker property `IsImmediate` or `IsRequestSummary` to the boolean `true` (for example a computed property) exports every event it marks, as `LogImmediate` does. Do not use these two names for your own properties.
 
 ```json
 {
   "Serilog": {
-    "MinimumLevel": {
-      "Override": { "MyApp.VeryChatty": "Error" }
-    },
     "WriteTo": [
       { "Name": "File", "Args": { "path": "logs/app.log" } }
     ]
@@ -563,7 +564,7 @@ These are code-only settings, passed to `builder.AddStepUpLogging(...)`.
 | Parameter | Type | Default | What it does |
 |---|---|---|---|
 | `configureOptions` | `Action<StepUpLoggingOptions>` | none | Sets options in code. Runs after the configuration section is read, so it wins. |
-| `configure` | `Action<IServiceProvider, LoggerConfiguration>` | none | Extra Serilog setup in code, for example a sink of your own. It runs after the library's sinks. Setting it makes the library enrich every event, like `Serilog:AuditTo`. |
+| `configure` | `Action<IServiceProvider, LoggerConfiguration>` | none | Extra Serilog setup in code, for example a sink of your own. It runs after the library's sinks. A sink added here sits on the root and sees every event at every level, whatever the step-up state; give it its own `restrictedToMinimumLevel`, or declare it in `Serilog:WriteTo` to put it behind the step-up. Setting this parameter makes the library enrich every event. |
 | `configSectionName` | string | `"SerilogStepUp"` | The configuration section the options are read from. |
 | `logFilePath` | string | none | When set, also writes exported events to this file. |
 

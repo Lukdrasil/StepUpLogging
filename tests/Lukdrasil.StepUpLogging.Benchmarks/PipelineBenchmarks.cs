@@ -98,7 +98,7 @@ public class PipelineBenchmarks
     [Benchmark(Baseline = true)]
     public void PlainSerilogToNullSink() => _plain.Information(BenchmarkFixtures.HandledTemplate, 42, "an ordinary value");
 
-    /// <summary>A Debug event: below the pre-error buffer's level, so dropped; the root enrichers skip it unless a consumer root sink or <c>Serilog:AuditTo</c> sink is wired (ADR 0026).</summary>
+    /// <summary>A Debug event: below the pre-error buffer's level, so dropped; the root enrichers skip it unless the <c>configure</c> hook is set (ADR 0026).</summary>
     [Benchmark]
     public void DebugDropped() => _logger.Debug(BenchmarkFixtures.HandledTemplate, 42, "an ordinary value");
 
