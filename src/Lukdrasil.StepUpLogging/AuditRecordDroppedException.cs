@@ -1,10 +1,10 @@
 namespace Lukdrasil.StepUpLogging;
 
 /// <summary>
-/// Thrown by <see cref="IAuditLogger{T}"/> when the sink dropped the record and the application opted in to
-/// hearing about it at the call site, as
-/// <see cref="Audit.EncryptedSpool.EncryptedSpoolOptions.FullSpoolBehavior"/> does (ADR 0046). The record is
-/// lost and no companion log was written for it.
+/// Thrown by <see cref="IAuditLogger{T}"/> when the encrypted spool is full and dropped the record, unless
+/// <see cref="Audit.EncryptedSpool.EncryptedSpoolOptions.FullSpoolBehavior"/> is
+/// <see cref="Audit.EncryptedSpool.FullSpoolBehavior.Drop"/> (ADR 0046). The record is lost and no companion
+/// log was written for it.
 /// </summary>
 /// <remarks>
 /// The drop is already counted on <c>audit_events_dropped_total</c> when this is thrown; it is not a write

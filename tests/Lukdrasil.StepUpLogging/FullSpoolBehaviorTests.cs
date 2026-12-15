@@ -81,7 +81,7 @@ public class FullSpoolBehaviorTests
 
     private static AuditEvent CancelOrder() => AuditEvent.Denied("order.cancel", "user-42", "user");
 
-    private static void Throw(EncryptedSpoolOptions options) => options.FullSpoolBehavior = FullSpoolBehavior.Throw;
+    private static void Drop(EncryptedSpoolOptions options) => options.FullSpoolBehavior = FullSpoolBehavior.Drop;
 
     private static void AssertCountedAsOneDrop(AuditMeterTotals meter)
     {
@@ -93,13 +93,13 @@ public class FullSpoolBehaviorTests
     }
 
     [Fact]
-    public void FullSpoolBehavior_DefaultsToDrop() =>
-        Assert.Equal(FullSpoolBehavior.Drop, new EncryptedSpoolOptions().FullSpoolBehavior);
+    public void FullSpoolBehavior_DefaultsToThrow() =>
+        Assert.Equal(FullSpoolBehavior.Throw, new EncryptedSpoolOptions().FullSpoolBehavior);
 
     [Fact]
-    public async Task AuditAsync_FullSpoolByDefault_ReturnsWithoutCompanionLog_AndCountsTheDrop()
+    public async Task AuditAsync_FullSpoolWithDrop_ReturnsWithoutCompanionLog_AndCountsTheDrop()
     {
-        using var host = await FullSpoolHost.CreateAsync();
+        using var host = await FullSpoolHost.CreateAsync(Drop);
         using var meter = new AuditMeterTotals();
         var companionLogged = false;
 
@@ -111,9 +111,9 @@ public class FullSpoolBehaviorTests
     }
 
     [Fact]
-    public async Task AuditAsync_FullSpoolWithThrow_ThrowsNamingTheRecordThatWasDropped()
+    public async Task AuditAsync_FullSpoolByDefault_ThrowsNamingTheRecordThatWasDropped()
     {
-        using var host = await FullSpoolHost.CreateAsync(Throw);
+        using var host = await FullSpoolHost.CreateAsync();
 
         var dropped = await Assert.ThrowsAsync<AuditRecordDroppedException>(
             async () => await host.AuditLogger.AuditAsync(CancelOrder()));
@@ -124,9 +124,9 @@ public class FullSpoolBehaviorTests
     }
 
     [Fact]
-    public async Task AuditAsync_FullSpoolWithThrow_ThrowsWithoutInvokingTheCompanionLog()
+    public async Task AuditAsync_FullSpoolByDefault_ThrowsWithoutInvokingTheCompanionLog()
     {
-        using var host = await FullSpoolHost.CreateAsync(Throw);
+        using var host = await FullSpoolHost.CreateAsync();
         var companionLogged = false;
 
         await Assert.ThrowsAsync<AuditRecordDroppedException>(
@@ -136,9 +136,9 @@ public class FullSpoolBehaviorTests
     }
 
     [Fact]
-    public async Task AuditAsync_FullSpoolWithThrow_CountsADropAndNotAWriteFailure()
+    public async Task AuditAsync_FullSpoolByDefault_CountsADropAndNotAWriteFailure()
     {
-        using var host = await FullSpoolHost.CreateAsync(Throw);
+        using var host = await FullSpoolHost.CreateAsync();
         using var meter = new AuditMeterTotals();
 
         await Assert.ThrowsAsync<AuditRecordDroppedException>(
@@ -148,20 +148,20 @@ public class FullSpoolBehaviorTests
     }
 
     [Fact]
-    public async Task AuditAsync_FullSpoolWithThrow_LogsTheSameCriticalLinesAsTheDefault()
+    public async Task AuditAsync_FullSpoolWithThrow_LogsTheSameCriticalLinesAsDrop()
     {
-        var byDefault = await CriticalLinesOfThreeDropsInTwoWindows(FullSpoolBehavior.Drop);
+        var withDrop = await CriticalLinesOfThreeDropsInTwoWindows(FullSpoolBehavior.Drop);
         var withThrow = await CriticalLinesOfThreeDropsInTwoWindows(FullSpoolBehavior.Throw);
 
         // The first drop by name, then the held one as a summary and the next window's first by name.
-        Assert.Equal(3, byDefault.Count);
-        Assert.Equal(byDefault, withThrow);
+        Assert.Equal(3, withDrop.Count);
+        Assert.Equal(withDrop, withThrow);
     }
 
     [Fact]
-    public async Task AuditAsync_WithThrow_AfterRoomIsFreed_StoresTheRecordAndDoesNotThrow()
+    public async Task AuditAsync_ByDefault_AfterRoomIsFreed_StoresTheRecordAndDoesNotThrow()
     {
-        using var host = await FullSpoolHost.CreateAsync(Throw);
+        using var host = await FullSpoolHost.CreateAsync();
         var dropped = await Assert.ThrowsAsync<AuditRecordDroppedException>(
             async () => await host.AuditLogger.AuditAsync(CancelOrder()));
         host.Drain();

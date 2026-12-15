@@ -15,8 +15,10 @@ public interface IAuditLogger<T>
     /// <see cref="IAuditEventSink.WriteAsync"/> for why an audit write must not be cancellable.
     /// </remarks>
     /// <exception cref="AuditRecordDroppedException">
-    /// The sink dropped the record and the application opted in to the exception, as with
-    /// <see cref="Audit.EncryptedSpool.EncryptedSpoolOptions.FullSpoolBehavior"/>. By default a dropped record returns normally.
+    /// The encrypted spool is full and dropped the record, and
+    /// <see cref="Audit.EncryptedSpool.EncryptedSpoolOptions.FullSpoolBehavior"/> is
+    /// <see cref="Audit.EncryptedSpool.FullSpoolBehavior.Throw"/>, its default. A record that any other sink
+    /// reports as <see cref="AuditWriteResult.Dropped"/> returns normally.
     /// </exception>
     ValueTask AuditAsync(AuditEvent auditEvent);
 
@@ -36,9 +38,10 @@ public interface IAuditLogger<T>
     /// <c>(string template, params object?[] args)</c> convenience overload: it would defeat that.
     /// </remarks>
     /// <exception cref="AuditRecordDroppedException">
-    /// The sink dropped the record and the application opted in to the exception, as with
-    /// <see cref="Audit.EncryptedSpool.EncryptedSpoolOptions.FullSpoolBehavior"/>; <paramref name="log"/> is not invoked.
-    /// By default a dropped record returns normally.
+    /// The encrypted spool is full and dropped the record, and
+    /// <see cref="Audit.EncryptedSpool.EncryptedSpoolOptions.FullSpoolBehavior"/> is
+    /// <see cref="Audit.EncryptedSpool.FullSpoolBehavior.Throw"/>, its default; <paramref name="log"/> is not
+    /// invoked. A record that any other sink reports as <see cref="AuditWriteResult.Dropped"/> returns normally.
     /// </exception>
     ValueTask AuditAsync(AuditEvent auditEvent, Action<ILogger> log);
 }

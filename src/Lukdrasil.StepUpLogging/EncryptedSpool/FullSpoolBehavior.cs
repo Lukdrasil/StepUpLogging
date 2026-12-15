@@ -8,13 +8,13 @@ public enum FullSpoolBehavior
 {
     /// <summary>
     /// The audit write returns normally, so an audit endpoint that stays down does not fail the audited
-    /// operations (ADR 0020 D6). The default.
+    /// operations, and those operations have no audit record.
     /// </summary>
     Drop = 0,
 
     /// <summary>
     /// The audit write throws <see cref="AuditRecordDroppedException"/>, so an operation whose audit record was
-    /// not stored does not succeed. While the spool is full, every audited operation fails.
+    /// not stored does not succeed unnoticed. While the spool is full, every audited operation fails. The default.
     /// </summary>
     Throw = 1
 }
