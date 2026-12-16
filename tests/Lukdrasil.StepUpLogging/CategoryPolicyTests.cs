@@ -328,6 +328,70 @@ public class CategoryPolicyTests
     }
 
     [Fact]
+    public void RootCutoffs_Recommended_CutEveryDefaultNotKeptInTheBufferAtItsFloor()
+    {
+        var policy = new CategoryPolicy(new StepUpLoggingOptions());
+
+        Assert.Equal(
+            [
+                "Microsoft.AspNetCore.Hosting.Diagnostics Warning",
+                "Microsoft.AspNetCore.Routing Warning",
+                "Microsoft.AspNetCore.Mvc Warning",
+                "Microsoft.AspNetCore.Http.HttpResults Warning",
+                "Microsoft.AspNetCore.Http.Result Warning",
+                "Microsoft.AspNetCore.StaticFiles Warning",
+                "System.Net.Http.HttpClient Warning",
+                "Polly Warning",
+                "Microsoft.EntityFrameworkCore.Database.Command Warning",
+                "Microsoft.EntityFrameworkCore.Infrastructure Warning",
+                "Npgsql.Command Warning",
+            ],
+            policy.RootCutoffs.Select(c => $"{c.Prefix} {c.Level}"));
+    }
+
+    [Theory]
+    [InlineData("floor", "System.Net.Http", "")]
+    [InlineData("floor", "System.Net.Http.HttpClient", "")]
+    [InlineData("floor", "System.Net.Http.HttpClient.Keycloak", "System.Net.Http.HttpClient Warning; System.Net.Http.HttpClient.Keycloak Verbose")]
+    [InlineData("floor", "System.Net.Http.HttpClientX", "System.Net.Http.HttpClient Warning")]
+    [InlineData("floor", "MyApp", "System.Net.Http.HttpClient Warning")]
+    [InlineData("always-export", "System.Net", "")]
+    [InlineData("always-export", "System.Net.Http.HttpClient", "")]
+    [InlineData("always-export", "System.Net.Http.HttpClient.Keycloak", "System.Net.Http.HttpClient Warning; System.Net.Http.HttpClient.Keycloak Verbose")]
+    public void RootCutoffs_UserKey_IsNeverStricterThanThePolicy(string option, string key, string expectedUnderSystemNet)
+    {
+        var policy = new CategoryPolicy(option == "floor"
+            ? new StepUpLoggingOptions { CategoryFloors = new() { [key] = "Information" } }
+            : new StepUpLoggingOptions { AlwaysExportCategories = [key] });
+
+        var underSystemNet = policy.RootCutoffs.Where(c => c.Prefix.StartsWith("System.Net", StringComparison.Ordinal));
+
+        Assert.Equal(expectedUnderSystemNet, string.Join("; ", underSystemNet.Select(c => $"{c.Prefix} {c.Level}")));
+        Assert.Contains(policy.RootCutoffs, c => c.Prefix == "Npgsql.Command");
+    }
+
+    [Fact]
+    public void RootCutoffs_KeyInBothFloorsAndAlwaysExport_IsCarvedOutOnce()
+    {
+        const string key = "Polly.Retry";
+        var policy = new CategoryPolicy(new StepUpLoggingOptions { CategoryFloors = new() { [key] = "Debug" }, AlwaysExportCategories = [key] });
+
+        Assert.Single(policy.RootCutoffs, c => c.Prefix == key);
+    }
+
+    [Fact]
+    public void RootCutoffs_PresetNone_AreEmpty()
+    {
+        Assert.Empty(new CategoryPolicy(new StepUpLoggingOptions { FrameworkCategoryDefaults = FrameworkCategoryPreset.None }).RootCutoffs);
+    }
+
+    [Fact]
+    public void RootCutoffs_AlwaysOn_AreEmpty()
+    {
+        Assert.Empty(new CategoryPolicy(new StepUpLoggingOptions { Mode = StepUpMode.AlwaysOn }).RootCutoffs);
+    }
+
+    [Fact]
     public void Constructor_NullOptions_Throws()
     {
         Assert.Throws<ArgumentNullException>(() => new CategoryPolicy(null!));

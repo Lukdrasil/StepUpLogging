@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
+using System.Linq;
 using System.Threading;
 using Serilog;
 using Serilog.Core;
@@ -61,6 +62,7 @@ public sealed class StepUpLoggingController : IDisposable
         _time = timeProvider;
         _lastTriggerTimestamp = timeProvider.GetTimestamp();
         LevelSwitch = new LoggingLevelSwitch(settings.InitialLevel);
+        RootCutoffs = [.. settings.Categories.RootCutoffs.Select(c => (c, new LoggingLevelSwitch(settings.Mode == StepUpMode.Diagnostic ? LogEventLevel.Verbose : c.Level)))];
         if (settings.Mode == StepUpMode.Diagnostic)
         {
             DiagnosticExpiresAt = StartDiagnostic();
@@ -76,6 +78,12 @@ public sealed class StepUpLoggingController : IDisposable
     public bool IsSteppedUp => _settings.CanStepUp ? IsDiagnosticActive || _isSteppedUp : _settings.Mode == StepUpMode.AlwaysOn;
 
     internal LoggingLevelSwitch LevelSwitch { get; }
+
+    /// <summary>
+    /// The root cutoffs with their switches (ADR 0049 D3, D4): at Verbose while Diagnostic mode is active, at the
+    /// cutoff's level otherwise.
+    /// </summary>
+    internal (RootCutoff Cutoff, LoggingLevelSwitch Switch)[] RootCutoffs { get; }
 
     /// <summary>The resolved <c>BaseLevel</c>, the floor the step-up raises from.</summary>
     internal LogEventLevel BaseLevel => _settings.BaseLevel;
@@ -131,6 +139,11 @@ public sealed class StepUpLoggingController : IDisposable
 
             Volatile.Write(ref _diagnosticActive, false);
             LevelSwitch.MinimumLevel = _settings.BaseLevel;
+            foreach (var (cutoff, cutoffSwitch) in RootCutoffs)
+            {
+                cutoffSwitch.MinimumLevel = cutoff.Level;
+            }
+
             DiagnosticActiveCounter.Add(-1);
             BypassLogger.Warning("StepUp Diagnostic mode ended, running as Auto at {BaseLevel}", _settings.BaseLevel);
         }

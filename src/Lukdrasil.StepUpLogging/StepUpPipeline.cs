@@ -38,6 +38,11 @@ internal sealed class StepUpPipeline(IHostApplicationBuilder builder, StepUpSett
     internal void Configure(LoggerConfiguration lc, StepUpLoggingController controller, IServiceProvider services, Action<IServiceProvider, LoggerConfiguration>? configure, IConfigurationSection optionsSection)
     {
         var (rootConfig, gatedConfig) = SplitSerilogConfiguration(builder.Configuration);
+        foreach (var (cutoff, cutoffSwitch) in controller.RootCutoffs)
+        {
+            lc.MinimumLevel.Override(cutoff.Prefix, cutoffSwitch);
+        }
+
         SerilogConfigurationAssemblies.ReadSerilogSection(lc, rootConfig).MinimumLevel.Verbose();
 
         var needsEnrichment = EnrichmentGate.For(controller.LevelSwitch, settings.StepUpLevel, configure);

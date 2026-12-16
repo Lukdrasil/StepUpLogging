@@ -6,15 +6,16 @@ namespace Lukdrasil.StepUpLogging;
 
 /// <summary>
 /// What the library writes once at startup through the bypass logger: one Information line with the effective
-/// configuration unless <see cref="StepUpLoggingOptions.WriteStartupSummary"/> is false, a Warning for each key
-/// under the options section that binds to nothing, for each option set to a value that has no effect and for each
+/// configuration, the root cutoffs included (ADR 0049), unless <see cref="StepUpLoggingOptions.WriteStartupSummary"/>
+/// is false, a Warning for each key under the options section that binds to nothing, for each option set to a value
+/// that has no effect and for each
 /// <c>Serilog:MinimumLevel:Override</c> entry that hides events the library would export (ADR 0047), a Warning when
 /// a level cannot raise verbosity (ADR 0007 warn-not-fail), and in Diagnostic mode a Warning with its window.
 /// </summary>
 internal static class StartupReport
 {
     internal const string SummaryTemplate =
-        "StepUp logging: Mode {Mode:l}, BaseLevel {BaseLevel:l}, StepUpLevel {StepUpLevel:l} for {DurationSeconds} s; outputs {Outputs:l}; framework defaults {FrameworkCategoryDefaults:l}; client IP logs {ClientIpLogging:l}, on client error {ClientIpLoggingOnClientError:l}, audit {ClientIpAudit:l}; request summary {RequestSummary:l}";
+        "StepUp logging: Mode {Mode:l}, BaseLevel {BaseLevel:l}, StepUpLevel {StepUpLevel:l} for {DurationSeconds} s; outputs {Outputs:l}; framework defaults {FrameworkCategoryDefaults:l}; root cutoffs {RootCutoffs:l}; client IP logs {ClientIpLogging:l}, on client error {ClientIpLoggingOnClientError:l}, audit {ClientIpAudit:l}; request summary {RequestSummary:l}";
 
     internal const string UnknownKeyTemplate = "Unknown configuration key {Key:l} is ignored; see the StepUpLoggingOptions properties for valid keys.";
 
@@ -50,7 +51,7 @@ internal static class StartupReport
         {
             logger.Information(SummaryTemplate,
                 opts.Mode.ToString(), opts.BaseLevel, opts.StepUpLevel, opts.DurationSeconds, Outputs(opts, logFilePath),
-                opts.FrameworkCategoryDefaults.ToString(), opts.ClientIpLogging.ToString(), opts.ClientIpLoggingOnClientError.ToString(), opts.ClientIpAudit.ToString(), RequestSummaryText(opts));
+                opts.FrameworkCategoryDefaults.ToString(), RootCutoffsText(settings), opts.ClientIpLogging.ToString(), opts.ClientIpLoggingOnClientError.ToString(), opts.ClientIpAudit.ToString(), RequestSummaryText(opts));
         }
 
         foreach (var key in UnknownKeys(section))
@@ -139,6 +140,11 @@ internal static class StartupReport
         => (opts.AdditionalVisibleOutboundHeaders ?? []).Contains(header, StringComparer.OrdinalIgnoreCase)
             ? nameof(StepUpLoggingOptions.AdditionalVisibleOutboundHeaders)
             : nameof(StepUpLoggingOptions.VisibleOutboundHeaders);
+
+    private static string RootCutoffsText(StepUpSettings settings)
+        => settings.Categories.RootCutoffs.Length == 0
+            ? "none"
+            : string.Join(", ", settings.Categories.RootCutoffs.Select(c => $"{c.Prefix} {c.Level}"));
 
     private static string RequestSummaryText(StepUpLoggingOptions opts)
         => (opts.AlwaysLogRequestSummary, opts.AlwaysLogOutboundRequestSummary) switch

@@ -25,6 +25,28 @@ public class StartupReportTests
     }
 
     [Fact]
+    public void Summary_NamesTheRootCutoffsInEffect()
+    {
+        using var run = Start(("CategoryFloors:Polly.Retry", "Debug"));
+
+        var text = Assert.Single(run.WithTemplate(StartupReport.SummaryTemplate)).RenderMessage();
+        Assert.Contains("; root cutoffs Microsoft.AspNetCore.Hosting.Diagnostics Warning, Microsoft.AspNetCore.Routing Warning,", text, StringComparison.Ordinal);
+        Assert.Contains(", Polly Warning, Polly.Retry Verbose, ", text, StringComparison.Ordinal);
+        Assert.Contains(", Npgsql.Command Warning; ", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("FrameworkCategoryDefaults", "None")]
+    [InlineData("Mode", "AlwaysOn")]
+    public void Summary_WithoutRootCutoffs_SaysNone(string key, string value)
+    {
+        using var run = Start((key, value));
+
+        var text = Assert.Single(run.WithTemplate(StartupReport.SummaryTemplate)).RenderMessage();
+        Assert.Contains("; root cutoffs none; ", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void WriteStartupSummaryFalse_WritesNoSummary()
     {
         using var run = Start(("WriteStartupSummary", "false"));

@@ -6,6 +6,7 @@ using System.Linq;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using Serilog.Events;
 
@@ -41,6 +42,23 @@ public class DiagnosticModeTests
 
         Assert.Equal(LogEventLevel.Debug, run.Controller.LevelSwitch.MinimumLevel);
         Assert.True(run.Controller.IsSteppedUp);
+    }
+
+    [Fact]
+    public void Diagnostic_FrameworkDebug_IsExportedDuringTheWindow_AndNotEnabledAfterItEnds()
+    {
+        using var run = DiagnosticHost.Start(("DiagnosticLevel", "Verbose"), ("DiagnosticDurationMinutes", "5"));
+        var routing = run.Host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Microsoft.AspNetCore.Routing.EndpointMiddleware");
+
+        Assert.True(routing.IsEnabled(LogLevel.Debug));
+        routing.LogDebug("DIAG_ROUTING_DEBUG");
+        Assert.Equal(1, run.Count("DIAG_ROUTING_DEBUG"));
+
+        run.Time.Advance(TimeSpan.FromMinutes(5));
+
+        Assert.False(routing.IsEnabled(LogLevel.Debug));
+        Assert.False(routing.IsEnabled(LogLevel.Information));
+        Assert.True(routing.IsEnabled(LogLevel.Warning));
     }
 
     [Fact]

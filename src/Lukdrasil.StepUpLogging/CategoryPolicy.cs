@@ -9,6 +9,12 @@ namespace Lukdrasil.StepUpLogging;
 internal readonly record struct CategoryVerdict(LogEventLevel ExportMinimum, bool KeptOutOfBuffer);
 
 /// <summary>
+/// A root cutoff (ADR 0049): below <paramref name="Level"/> the root logger drops a call from a source under
+/// <paramref name="Prefix"/> before it builds the event.
+/// </summary>
+internal readonly record struct RootCutoff(string Prefix, LogEventLevel Level);
+
+/// <summary>
 /// The one runtime reader of every category option: <see cref="StepUpLoggingOptions.NeverStepUpCategories"/> (ADR 0021),
 /// <see cref="StepUpLoggingOptions.CategoryFloors"/> with <see cref="StepUpLoggingOptions.DiagnosticExemptCategories"/>
 /// (ADR 0024), <see cref="StepUpLoggingOptions.PreErrorBufferExcludeCategories"/> (ADR 0028), the framework defaults
@@ -39,13 +45,22 @@ internal sealed class CategoryPolicy
             .Where(f => !string.IsNullOrWhiteSpace(f.Key))
             .Select(f => KeyValuePair.Create(f.Key, StepUpSettings.Level(f.Value)))
             .OrderByDescending(f => f.Key.Length)];
-        _frameworkDefaults = alwaysOn ? [] : [.. StepUpSettings.FrameworkDefaultsFor(options.FrameworkCategoryDefaults).OrderByDescending(r => r.Prefix.Length)];
+        FrameworkCategoryRule[] frameworkDefaults = alwaysOn ? [] : StepUpSettings.FrameworkDefaultsFor(options.FrameworkCategoryDefaults);
+        _frameworkDefaults = [.. frameworkDefaults.OrderByDescending(r => r.Prefix.Length)];
         _diagnosticExempt = StepUpSettings.NonBlank(options.DiagnosticExemptCategories);
         _bufferExcluded = options.EnablePreErrorBuffering ? StepUpSettings.NonBlank(options.PreErrorBufferExcludeCategories) : [];
         _neverTrigger = StepUpSettings.NonBlank(options.NeverTriggerCategories);
         _alwaysExport = StepUpSettings.NonBlank(options.AlwaysExportCategories);
         _hasExportRules = _neverStepUp.Length > 0 || _floors.Length > 0 || _frameworkDefaults.Length > 0 || _bufferExcluded.Length > 0;
+        RootCutoffs = CutoffsFor(frameworkDefaults, [.. _floors.Select(f => f.Key).Concat(_alwaysExport).Distinct(StringComparer.Ordinal)]);
     }
+
+    /// <summary>
+    /// The root cutoffs (ADR 0049 D1, D2): one per framework default not kept in the buffer, at its floor, unless a
+    /// <c>CategoryFloors</c> or <c>AlwaysExportCategories</c> key is equal to or above its prefix; each such key below
+    /// the prefix gets its own Verbose cutoff, so its sources still reach the policy.
+    /// </summary>
+    internal RootCutoff[] RootCutoffs { get; }
 
     /// <summary>Whether any always-export prefix is configured, so the pipeline registers <see cref="AlwaysExportEnricher"/> only when it can mark an event.</summary>
     internal bool HasAlwaysExport => _alwaysExport.Length > 0;
@@ -77,6 +92,14 @@ internal sealed class CategoryPolicy
 
     /// <summary>Whether this source exports at any level through the immediate route (<c>AlwaysExportCategories</c>).</summary>
     internal bool AlwaysExports(LogEvent logEvent) => CategoryPrefix.MatchesAny(logEvent, _alwaysExport);
+
+    private static RootCutoff[] CutoffsFor(FrameworkCategoryRule[] frameworkDefaults, string[] userKeys)
+        => [.. frameworkDefaults
+            .Where(rule => !rule.KeptInBuffer && !userKeys.Any(key => CategoryPrefix.Matches(rule.Prefix, key)))
+            .SelectMany(rule => userKeys
+                .Where(key => CategoryPrefix.Matches(key, rule.Prefix))
+                .Select(key => new RootCutoff(key, LogEventLevel.Verbose))
+                .Prepend(new RootCutoff(rule.Prefix, rule.Floor)))];
 
     private LogEventLevel FloorOf(string source, bool diagnosticActive, out bool frameworkExcluded)
     {
