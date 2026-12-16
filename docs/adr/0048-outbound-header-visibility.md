@@ -40,3 +40,17 @@ every value they log stays masked.
   predicate can only mask a whole value.
 - These events are `Verbose`, so they are exported only with a `Verbose` `CategoryFloors` entry on
   `System.Net.Http.HttpClient` and a `Verbose` step-up level, or in Diagnostic mode with `DiagnosticLevel` `Verbose`.
+
+## Amendment (10.3.0): the header properties follow the masked text
+
+On .NET 10 a header event carries two copies of the headers: the `HttpHeadersLogValue` text, masked by the client's
+predicate, and one property per header with the raw values. A structured output (OTLP, JSON console, file) exported a
+masked `Authorization` in the message and the raw value in the property. .NET 11 masks both.
+
+**D5. Each header property takes the value of its line in the masked text.** A gated root enricher,
+`HttpClientHeaderPropertyEnricher`, rewrites the header properties of every `System.Net.Http.HttpClient.*` event that
+carries the text, so the predicate D1 to D4 decide stays the only rule and no second reader of `HttpClientFactoryOptions`
+appears. On .NET 11 it writes the values the properties already hold, as scalars. A header with no line in the text is
+left unchanged. Rejected: evaluating each client's predicate again in the enricher, which would duplicate D2 and need the
+client name parsed from the category.
+

@@ -179,6 +179,8 @@ internal sealed class StepUpPipeline(IHostApplicationBuilder builder, StepUpSett
             enrich.With(new PathPropertyRedactionEnricher(patterns, settings));
         }
 
+        enrich.With<HttpClientHeaderPropertyEnricher>();
+
         enrich.WithOpenTelemetryTraceId();
         enrich.WithOpenTelemetrySpanId();
         enrich.With<ActivityContextEnricher>();
