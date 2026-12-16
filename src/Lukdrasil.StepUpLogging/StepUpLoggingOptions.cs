@@ -332,6 +332,26 @@ public sealed class StepUpLoggingOptions
     public string[] AdditionalSensitiveHeaders { get; set; } = [];
 
     /// <summary>
+    /// The query parameter names whose values are masked as <c>[REDACTED]</c>, name kept, in every query the library
+    /// writes for an inbound request: the request completion event <c>QueryString</c>, the request summary, the
+    /// <c>LogRequest</c> span <c>http.target</c> and the <c>QueryString</c> of <c>Microsoft.AspNetCore.Hosting.Diagnostics</c>
+    /// events. Matched on the decoded name, ignoring case; a parameter given more than once is masked each time. The
+    /// masking runs before <see cref="RedactionRegexes"/>, which still apply afterwards. <see langword="null"/> means not
+    /// configured, and the built-in list (<c>password</c>, <c>passwd</c>, <c>pwd</c>, <c>secret</c>, <c>client_secret</c>,
+    /// <c>token</c>, <c>access_token</c>, <c>refresh_token</c>, <c>id_token</c>, <c>api_key</c>, <c>apikey</c>,
+    /// <c>code</c>, <c>sig</c>, <c>signature</c>, <c>X-Amz-Signature</c>, <c>X-Amz-Credential</c>,
+    /// <c>X-Amz-Security-Token</c>) applies. A configured list replaces it, and an empty list masks no parameter.
+    /// Blank entries fail validation.
+    /// </summary>
+    public string[]? SensitiveQueryParameters { get; set; }
+
+    /// <summary>
+    /// Query parameter names appended to the effective <see cref="SensitiveQueryParameters"/>, after the built-in list
+    /// applies when <see cref="SensitiveQueryParameters"/> is not configured. Default: empty. Blank entries fail validation.
+    /// </summary>
+    public string[] AdditionalSensitiveQueryParameters { get; set; } = [];
+
+    /// <summary>
     /// The headers whose values the header logs of <c>IHttpClientFactory</c> clients show, matched ignoring case; every
     /// other value is logged as <c>*</c>. <see langword="null"/> means not configured, and the built-in list
     /// (<c>User-Agent</c>, <c>Accept</c>, <c>Content-Type</c>, <c>Content-Length</c>, <c>traceparent</c>,

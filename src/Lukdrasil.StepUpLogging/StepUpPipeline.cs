@@ -174,9 +174,9 @@ internal sealed class StepUpPipeline(IHostApplicationBuilder builder, StepUpSett
     /// </summary>
     private void ApplyCommonEnrichers(LoggerEnrichmentConfiguration enrich)
     {
-        if (patterns.Patterns.Length > 0)
+        if (patterns.Patterns.Length > 0 || settings.SensitiveQueryParameters.Count > 0)
         {
-            enrich.With(new PathPropertyRedactionEnricher(patterns));
+            enrich.With(new PathPropertyRedactionEnricher(patterns, settings));
         }
 
         enrich.WithOpenTelemetryTraceId();

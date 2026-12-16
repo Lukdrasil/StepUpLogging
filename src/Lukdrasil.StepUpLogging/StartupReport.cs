@@ -17,7 +17,7 @@ namespace Lukdrasil.StepUpLogging;
 internal static class StartupReport
 {
     internal const string SummaryTemplate =
-        "StepUp logging: Mode {Mode:l}, BaseLevel {BaseLevel:l}, StepUpLevel {StepUpLevel:l} for {DurationSeconds} s; outputs {Outputs:l}; framework defaults {FrameworkCategoryDefaults:l}; root cutoffs {RootCutoffs:l}; client IP logs {ClientIpLogging:l}, on client error {ClientIpLoggingOnClientError:l}, audit {ClientIpAudit:l}; request summary {RequestSummary:l}";
+        "StepUp logging: Mode {Mode:l}, BaseLevel {BaseLevel:l}, StepUpLevel {StepUpLevel:l} for {DurationSeconds} s; outputs {Outputs:l}; framework defaults {FrameworkCategoryDefaults:l}; root cutoffs {RootCutoffs:l}; client IP logs {ClientIpLogging:l}, on client error {ClientIpLoggingOnClientError:l}, audit {ClientIpAudit:l}; sensitive query parameters {SensitiveQueryParameters:l}; request summary {RequestSummary:l}";
 
     internal const string UnknownKeyTemplate = "Unknown configuration key {Key:l} is ignored; see the StepUpLoggingOptions properties for valid keys.";
 
@@ -55,7 +55,7 @@ internal static class StartupReport
         {
             logger.Information(SummaryTemplate,
                 opts.Mode.ToString(), opts.BaseLevel, opts.StepUpLevel, opts.DurationSeconds, Outputs(opts, logFilePath),
-                opts.FrameworkCategoryDefaults.ToString(), RootCutoffsText(controller), opts.ClientIpLogging.ToString(), opts.ClientIpLoggingOnClientError.ToString(), opts.ClientIpAudit.ToString(), RequestSummaryText(opts));
+                opts.FrameworkCategoryDefaults.ToString(), RootCutoffsText(controller), opts.ClientIpLogging.ToString(), opts.ClientIpLoggingOnClientError.ToString(), opts.ClientIpAudit.ToString(), SensitiveQueryParametersText(settings), RequestSummaryText(opts));
         }
 
         foreach (var key in UnknownKeys(section))
@@ -181,6 +181,9 @@ internal static class StartupReport
         => controller.RootCutoffs.Length == 0
             ? "none"
             : string.Join(", ", controller.RootCutoffs.Select(c => $"{c.Cutoff.Prefix} {c.Cutoff.Level}"));
+
+    private static string SensitiveQueryParametersText(StepUpSettings settings)
+        => settings.SensitiveQueryParameters.Count == 0 ? "none" : string.Join(", ", settings.SensitiveQueryParameters);
 
     private static string RequestSummaryText(StepUpLoggingOptions opts)
         => (opts.AlwaysLogRequestSummary, opts.AlwaysLogOutboundRequestSummary) switch

@@ -41,6 +41,8 @@ internal sealed class StepUpLoggingOptionsValidator(string sectionName) : IValid
         RequireFloors(options.CategoryFloors ?? [], failures);
         RequireExemptionsMatchAFloor(options, failures);
         RequirePatterns(options.RedactionRegexes ?? [], failures);
+        RequireNonBlank(options.SensitiveQueryParameters ?? [], nameof(StepUpLoggingOptions.SensitiveQueryParameters), failures);
+        RequireNonBlank(options.AdditionalSensitiveQueryParameters ?? [], nameof(StepUpLoggingOptions.AdditionalSensitiveQueryParameters), failures);
 
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
     }
@@ -92,6 +94,14 @@ internal sealed class StepUpLoggingOptionsValidator(string sectionName) : IValid
         foreach (var pattern in StepUpSettings.NonBlank(patterns))
         {
             Require(Parses(pattern), nameof(StepUpLoggingOptions.RedactionRegexes), pattern, "entries must be valid regular expressions", failures);
+        }
+    }
+
+    private void RequireNonBlank(string[] entries, string option, List<string> failures)
+    {
+        for (var i = 0; i < entries.Length; i++)
+        {
+            Require(!string.IsNullOrWhiteSpace(entries[i]), $"{option}:{i}", entries[i], "must not be blank", failures);
         }
     }
 

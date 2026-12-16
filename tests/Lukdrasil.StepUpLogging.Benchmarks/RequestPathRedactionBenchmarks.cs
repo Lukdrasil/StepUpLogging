@@ -28,7 +28,7 @@ public class RequestPathRedactionBenchmarks
             ?? throw new InvalidOperationException("Lukdrasil.StepUpLogging declares no PathPropertyRedactionEnricher");
         _pathEnricher = (ILogEventEnricher)Activator.CreateInstance(
             enricherType, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic,
-            null, [_patterns], null)!;
+            null, [_patterns, new StepUpSettings(new StepUpLoggingOptions())], null)!;
         _rawRequestPath = BenchmarkFixtures.Text("RequestPath", BenchmarkFixtures.RequestPath);
         _event = BenchmarkFixtures.Event(
             LogEventLevel.Debug,

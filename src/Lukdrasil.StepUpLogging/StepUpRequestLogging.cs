@@ -181,7 +181,7 @@ internal sealed class StepUpRequestLogging(StepUpSettings settings, StepUpLoggin
 
         var path = ExcludedPaths.NormalizedPath(request);
         var redactedPath = redactions.Redact(patterns, path, "path");
-        diagnosticContext.Set(LogProperties.QueryString, redactions.Redact(patterns, request.QueryString.Value ?? string.Empty, "query_string"));
+        diagnosticContext.Set(LogProperties.QueryString, redactions.RedactQuery(settings, patterns, request.QueryString.Value ?? string.Empty));
         if (request.RouteValues.Count > 0)
         {
             diagnosticContext.Set(LogProperties.RouteParameters, RequestPathRedaction.RedactRouteValues(request.RouteValues, path, redactedPath, patterns, redactions.Note));
@@ -261,7 +261,7 @@ internal sealed class StepUpRequestLogging(StepUpSettings settings, StepUpLoggin
         if (activity is not null)
         {
             activity.SetTag("http.method", context.Request.Method);
-            activity.SetTag("http.target", patterns.Redact(context.Request.Path.Value ?? string.Empty));
+            activity.SetTag("http.target", patterns.Redact(context.Request.Path.Value ?? string.Empty) + RequestQueryRedaction.Redact(context.Request.QueryString.Value ?? string.Empty, settings.SensitiveQueryParameters, patterns));
             activity.SetTag("http.scheme", context.Request.Scheme);
             activity.SetTag("http.host", context.Request.Host.Value);
         }
@@ -339,6 +339,17 @@ internal sealed class StepUpRequestLogging(StepUpSettings settings, StepUpLoggin
             if (!string.Equals(redacted, value, StringComparison.Ordinal))
             {
                 Note(target);
+            }
+
+            return redacted;
+        }
+
+        internal string RedactQuery(StepUpSettings settings, CompiledRedactionPatterns patterns, string query)
+        {
+            var redacted = RequestQueryRedaction.Redact(query, settings.SensitiveQueryParameters, patterns);
+            if (!string.Equals(redacted, query, StringComparison.Ordinal))
+            {
+                Note("query_string");
             }
 
             return redacted;
