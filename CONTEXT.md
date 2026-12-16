@@ -43,3 +43,7 @@ Domain terms of `Lukdrasil.StepUpLogging`.
 - **masked header value**: (ADR 0048) a header value replaced in the log by a fixed marker (`*` outbound, `[REDACTED]`
   inbound), so the name stays and the value is gone. Avoid: hidden value, starred value; "redacted" is kept for values
   rewritten by `RedactionRegexes`.
+- **sensitive query parameter**: a query string parameter whose value never appears in any log of an inbound request,
+  whatever any other setting says. Its name stays and its value is masked. Avoid: secret parameter, query secret.
+- **foreign completion event**: a request completion event written by a request logging middleware other than StepUp's,
+  typically a `UseSerilogRequestLogging` left in the app. Avoid: duplicate request log, legacy event.
