@@ -96,20 +96,6 @@ measurable on this path. The outbound summary itself adds about 0.9 to 1.4 us an
 
 The handler adds 292 ns and 274 B to every first-chance exception in the process, logged or not (+50 %).
 
-### C3: leaner throw-site capture (pending central run)
-
-`ThrowContextEnricher` now records only the execution context per throw and skips a throw site whose execution
-context is the one already recorded for that exception. `ThrowContextBenchmarks` gains `ThrowThroughTenAsyncFrames`:
-one exception thrown in the innermost of 10 async frames, rethrown by each. Numbers are pending the central
-`--job short` run on .NET 11.
-
-| `CaptureScopesOnException` | Row | Before | After |
-|---|---|---|---|
-| off | `ThrowAndCatch` | pending | pending |
-| on (the default) | `ThrowAndCatch` | pending | pending |
-| off | `ThrowThroughTenAsyncFrames` | pending | pending |
-| on (the default) | `ThrowThroughTenAsyncFrames` | pending | pending |
-
 ## Improvement candidates, ranked
 
 Ranked by measured size times how often the path runs. A static review of the code since `2271e62` supplied
@@ -135,66 +121,92 @@ Until C1 is built, an application can get its effect for the HTTP client with co
 
 That entry also blocks those events in Diagnostic mode, and `StartupReport` warns about it.
 
-## C1: root cutoff (ADR 0049)
+## After the 10.3.0 changes
 
-Pending central run. The coordinator measures `OutboundCallBenchmarks` and `FrameworkEventBenchmarks` on .NET 11
-with `--job short` after merging, and records before and after here.
+The changes C1, C3, C4 and C5 above, re-run one after another on the same machine with no other work running,
+`--job short` on .NET 11. Each table says which commit gave its before and after. Where a row did not exist at the
+before commit, the benchmark file from the tip was compiled against the library at that commit; no benchmark
+change touches the library.
 
-Changes to the rows: the default scenario now has the root cutoff, so the old "override at Warning" scenario
+### C1: root cutoff (ADR 0049)
+
+The default scenario now has the root cutoff, so the old "override at Warning" scenarios
 (`FrameworkEventBenchmarks.RootOverride`, `OutboundCallBenchmarks.StepUpRootOverride`) would repeat it. Each is
 replaced by an override at Verbose (`RootVerbose`, `StepUpRootVerbose`), which replaces the cutoff and so measures
-the path before ADR 0049. Before is the `Default` and `StepUp` rows above.
+the path before ADR 0049. Before is the `Default` and `StepUp` rows of the first run above; `RootVerbose` is the
+same path measured at the tip `b38279c`.
 
-| Row | Before (`Default` / `StepUp` above) | After (`Default` / `StepUp`) | `RootVerbose` / `StepUpRootVerbose` |
+| Row | Before (first run) | `RootVerbose` / `StepUpRootVerbose` (tip) | After (tip) |
 |---|---|---|---|
-| Hosting "Request starting", Information | 460 ns, 1568 B | pending central run | pending central run |
-| Routing "Request matched endpoint", Debug | 163 ns, 352 B | pending central run | pending central run |
-| Outbound call, 0 extra headers | 8,008 ns, 25.09 KB | pending central run | pending central run |
-| Outbound call, 8 extra headers | 8,343 ns, 26.98 KB | pending central run | pending central run |
-| Outbound call with `AlwaysLogOutboundRequestSummary`, 0 / 8 extra headers | 8,904 ns, 28.02 KB / 9,725 ns, 29.91 KB | pending central run | n/a |
+| Hosting "Request starting", Information | 460 ns, 1568 B | 440 ns, 1568 B | 26 ns, 120 B |
+| Routing "Request matched endpoint", Debug | 163 ns, 352 B | 149 ns, 352 B | 13 ns, 32 B |
+| Outbound call, 0 extra headers | 8,008 ns, 25.09 KB | 7,811 ns, 25.09 KB | 653 ns, 2.55 KB |
+| Outbound call, 8 extra headers | 8,343 ns, 26.98 KB | 8,235 ns, 26.98 KB | 712 ns, 2.74 KB |
+| Outbound call with `AlwaysLogOutboundRequestSummary`, 0 extra headers | 8,904 ns, 28.02 KB | n/a | 1,438 ns, 5.26 KB |
+| Outbound call with `AlwaysLogOutboundRequestSummary`, 8 extra headers | 9,725 ns, 29.91 KB | n/a | 1,500 ns, 5.45 KB |
 
-## C4: skipped request enrichment
+An outbound call through the library now allocates the same as with plain Serilog (2.55 KB and 2.74 KB, 650 to
+683 ns). The summary row also includes the C5 handler cut (180 B).
+
+### C3: leaner throw-site capture
+
+`ThrowContextBenchmarks` gains `ThrowThroughTenAsyncFrames`: one exception thrown in the innermost of 10 async
+frames, rethrown by each. Before is `a21c622`, after the tip `b38279c`.
+
+| `CaptureScopesOnException` | Row | Before | After |
+|---|---|---|---|
+| off | `ThrowAndCatch` | 596 ns, 192 B | 578 ns, 192 B |
+| on (the default) | `ThrowAndCatch` | 864 ns, 466 B | 827 ns, 328 B |
+| off | `ThrowThroughTenAsyncFrames` | 11,800 ns, 12376 B | 11,810 ns, 12376 B |
+| on (the default) | `ThrowThroughTenAsyncFrames` | 13,507 ns, 14283 B | 13,077 ns, 12760 B |
+
+The handler's cost per throw falls from 274 B to 136 B, and over 10 async frames from 1907 B to 384 B. The time
+differences are under 25 % and so unresolved.
+
+### C4: skipped request enrichment
 
 The request middleware collects no fields (headers, addresses, token ids, route values, query string) for a
 completion event below Warning that the enrichment gate drops: level below `min(live switch, StepUpLevel, Error)`
 (ADR 0026). It still collects them when the completion source is in `AlwaysExportCategories` or the `configure`
 hook adds a root sink. `RequestLoggingBenchmarks` gains `ExcludedPath`: the request goes to `/health`, whose
-Verbose completion event and summary are dropped, so the row exports nothing.
-
-**Pending central run.** Before is the new `ExcludedPath = True` rows run against the library at `a21c622`, after
-is the same rows at the C4 commit, both with `--job short` on .NET 11.
+Verbose completion event and summary are dropped, so the row exports nothing. Before is `a21c622`, after
+`55404ba` (C4 merged).
 
 | `RequestLoggingBenchmarks`, `ExcludedPath = True` | Before | After |
 |---|---|---|
-| Stepped False, 4 headers, summary off | pending | pending |
-| Stepped False, 32 headers, summary off | pending | pending |
-| Stepped False, 32 headers, summary on | pending | pending |
-| Stepped True, 32 headers, summary off | pending | pending |
+| Stepped False, 4 headers, summary off | 2,153 ns, 5.06 KB | 420 ns, 1.25 KB |
+| Stepped False, 32 headers, summary off | 4,936 ns, 9.65 KB | 437 ns, 1.25 KB |
+| Stepped False, 32 headers, summary on | 4,924 ns, 9.76 KB | 522 ns, 1.36 KB |
+| Stepped True, 32 headers, summary off | 4,880 ns, 9.65 KB | 421 ns, 1.25 KB |
 
-The `ExcludedPath = False` rows must not change.
+The `ExcludedPath = False` rows did not change: 5.52 KB, 8.77 KB, 10.11 KB and 13.35 KB at both commits.
 
-## C5: request and summary allocation cuts
+### C5: request and summary allocation cuts
 
-Five mechanical cuts, one commit each, so a cut that shows no byte reduction can be reverted alone:
+Five mechanical cuts, one commit each. Each was measured at its own commit against the commit before it, so a cut
+with no byte reduction could be reverted alone. Every cut reduced the rows it touches, so none was reverted.
 
-| Cut | Commit | Rows it shows in |
+| Cut | Commit | Bytes saved |
 |---|---|---|
-| `ExcludedPaths.Contains` loops over the prefixes, with no closure and no `prefix + "/"` string | `cc1e264` | every `RequestLoggingBenchmarks` row (called per request by the completion level, and by the summary when on) |
-| `ClientKind.Classify` uses loops instead of LINQ | `ae04ff4` | `RequestSummaryBenchmarks` `AllFields = True`; `RequestLoggingBenchmarks` summary on |
-| `OutboundRequestSummaryHandler` calls its inner handler without a closure | without a closure | `4aede24` | `OutboundCallBenchmarks` `StepUpOutboundSummary` |
-| The summary and body buffering middleware use the `RequestDelegate` overload of `Use` | overload of `Use` | `303f22f` | `RequestLoggingBenchmarks` summary on |
-| `Enrich` no longer sets `RequestPath`, which the message template property overwrites; the redacted path is still computed for route values | for route values | `29dec23` | `RequestLoggingBenchmarks` `Stepped = True` |
+| `ExcludedPaths.Contains` loops over the prefixes, with no closure and no `prefix + "/"` string | `cc1e264` | 20 B per request, 50 B with the summary on |
+| `ClientKind.Classify` uses loops instead of LINQ | `ae04ff4` | 90 B per inbound or outbound summary with all fields, 30 B without |
+| `OutboundRequestSummaryHandler` calls its inner handler without a closure | `4aede24` | 90 B per outbound call with the summary on |
+| The summary and body buffering middleware use the `RequestDelegate` overload of `Use` | `303f22f` | 120 B per request with the summary on, 80 B on an excluded path |
+| `Enrich` no longer sets `RequestPath`, which the message template property overwrites; the redacted path is still computed for route values | `29dec23` | 300 B per request on a normal path |
 
-**Pending central run.** Before is the rows at `55404ba` (ticket 03 merged), after is the same rows at the C5 commits,
-both with `--job short` on .NET 11. A cut whose rows show no fewer bytes is reverted.
+Before is `55404ba` (C4 merged), after the tip `b38279c`.
 
 | Row | Before | After |
 |---|---|---|
-| `RequestLoggingBenchmarks`, Stepped False, 32 headers, summary off, normal path | pending | pending |
-| `RequestLoggingBenchmarks`, Stepped False, 32 headers, summary on, normal path | pending | pending |
-| `RequestLoggingBenchmarks`, Stepped True, 32 headers, summary off, normal path | pending | pending |
-| `RequestLoggingBenchmarks`, Stepped True, 32 headers, summary on, normal path | pending | pending |
-| `RequestLoggingBenchmarks`, Stepped False, 32 headers, summary off, excluded path | pending | pending |
-| `RequestSummaryBenchmarks`, `AllFields = False` | pending | pending |
-| `RequestSummaryBenchmarks`, `AllFields = True` | pending | pending |
-| `OutboundCallBenchmarks`, `StepUpOutboundSummary`, 0 / 8 extra headers | pending | pending |
+| `RequestLoggingBenchmarks`, 4 headers, summary off, normal path | 4,013 ns, 5.52 KB | 3,731 ns, 5.20 KB |
+| `RequestLoggingBenchmarks`, 4 headers, summary on, normal path | 5,998 ns, 8.77 KB | 5,822 ns, 8.25 KB |
+| `RequestLoggingBenchmarks`, 32 headers, summary off, normal path | 6,579 ns, 10.11 KB | 6,476 ns, 9.79 KB |
+| `RequestLoggingBenchmarks`, 32 headers, summary on, normal path | 8,938 ns, 13.35 KB | 8,551 ns, 12.84 KB |
+| `RequestLoggingBenchmarks`, 32 headers, summary on, excluded path | 522 ns, 1.36 KB | 501 ns, 1.23 KB |
+| `RequestSummaryBenchmarks`, `AllFields = False` | 263 ns, 2.05 KB | 270 ns, 2.02 KB |
+| `RequestSummaryBenchmarks`, `AllFields = True` | 569 ns, 2.64 KB | 544 ns, 2.55 KB |
+| `OutboundCallBenchmarks`, `StepUpOutboundSummary`, 0 / 8 extra headers | 5.44 KB / 5.63 KB | 5.26 KB / 5.45 KB |
+
+The request rows are Stepped False; Stepped True allocates the same. The time differences are under 25 % and so
+unresolved. A request with the summary on now allocates 520 B less than at `55404ba`, which takes back most of the
+580 B added since October.
