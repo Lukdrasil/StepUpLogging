@@ -20,6 +20,11 @@ logger providers, and the request completion event never passes through MEL.
 `ExecutionContext.Capture()` per exception in a `ConditionalWeakTable`. Replaying the execution context restores
 the `AsyncLocal` scope of `SerilogLoggerProvider`, so `BeginScope` scopes come back with the `LogContext` ones.
 
+> **Amended (2026-12-16, performance release 10.3.0):** the handler stores only `ExecutionContext.Capture()` per throw
+> site. The captured context already holds the `LogContext` `AsyncLocal`, so at replay `LogContext.Clone()` runs inside
+> it. A throw site whose execution context is the same reference as one already recorded for the exception is skipped,
+> so a rethrow through async frames that did not change the context adds nothing. D3's replay order is unchanged.
+
 **D2. Replay on the root, before the gate, after `FromLogContext`.** The enricher runs ungated between
 `FromLogContext` and `AlwaysExportEnricher`. It adds only absent properties, so the scope open where the event is
 logged wins over the throw site's. Root-only is enough: the buffer flush and both bypass routes forward events the
@@ -37,6 +42,12 @@ the captures die with their exceptions.
 - Every thrown exception in the process, handled or not, pays one `ExecutionContext.Capture()`, one
   `LogContext.Clone()` and a table entry. Code that throws as control flow at a high rate should set
   `CaptureScopesOnException` to `false`.
+
+  > **Amended (2026-12-16, performance release 10.3.0):** the `LogContext.Clone()` moved from the throw to the replay
+  > (D1 amendment). A throw pays one `ExecutionContext.Capture()`, a table entry per exception and a list entry per
+  > new context. Measured on .NET 11: 136 B per throw instead of 274 B, and 384 B instead of 1907 B over 10 async
+  > frames ([results-net11-refresh.md](../performance/results-net11-refresh.md), "C3: leaner throw-site capture").
+
 - The captured execution context lives as long as the exception object, which keeps its `AsyncLocal` values alive.
 - When the event already has a `Scope` property, the throw site's `Scope` entries are not merged into it.
 

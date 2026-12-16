@@ -153,6 +153,16 @@ What `Recommended` does: these categories export only at `Warning` and above, ev
 
 CORS and the YARP forwarder stay in the buffer because they often explain a failure.
 
+Each prefix that is not kept in the buffer also gets a **root cutoff** (ADR 0049): below `Warning` the root logger drops its events before they are built, because nothing could export, hold or trigger on them. So `ILogger.IsEnabled` below `Warning` is `false` for those categories, and they cost almost nothing. A root cutoff is never stricter than the category options:
+
+- A `CategoryFloors` or `AlwaysExportCategories` key equal to or above the prefix (`System.Net.Http.HttpClient`, `System.Net.Http`) removes its cutoff. A `Verbose` floor for the prefix therefore makes `IsEnabled` true again.
+- A key below the prefix (`System.Net.Http.HttpClient.Keycloak`) keeps that key's sources uncut, and the rest of the prefix stays cut.
+- `FrameworkCategoryDefaults` `None` and `Mode` `AlwaysOn` cut nothing. Diagnostic mode cuts nothing until it ends. A `DiagnosticExemptCategories` prefix still keeps its floor then: its events are built and dropped by the floor.
+- `Warning`, `Error` and `Fatal` are never cut.
+- A `Serilog:MinimumLevel:Override` entry for the same prefix replaces the cutoff.
+
+The startup summary names the cutoffs in effect, for example `root cutoffs Microsoft.AspNetCore.Hosting.Diagnostics Warning, ...`, or `root cutoffs none`.
+
 Example:
 
 ```json

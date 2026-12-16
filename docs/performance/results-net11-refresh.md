@@ -99,27 +99,30 @@ The handler adds 292 ns and 274 B to every first-chance exception in the process
 ## Improvement candidates, ranked
 
 Ranked by measured size times how often the path runs. A static review of the code since `2271e62` supplied
-the candidates; only C1 and C3 are measured here, the rest are **Hypothesis**.
+the candidates; only C1 and C3 are measured here, the rest are **Hypothesis**. C1, C3, C4 and C5 shipped in 10.3.0
+and are measured in [After the 10.3.0 changes](#after-the-1030-changes). C2 was dropped, because C1 removes most of
+its target events and it would add cost to the held path.
 
 | # | Candidate | Evidence | Behaviour change |
 |---|---|---|---|
 | C1 | Raise the root for the framework defaults that are not kept in the buffer: a `MinimumLevel.Override` per prefix, bound to a `LoggingLevelSwitch` at the floor that the controller opens to Verbose while Diagnostic mode is active. | Measured: 8.0 us to 0.7 us and 25 KB to 2.6 KB per outbound call; 460 ns to 26 ns per hosting event, 163 ns to 13 ns per routing event. | `ILogger.IsEnabled` below Warning becomes false for those prefixes, which is the true answer outside Diagnostic mode. Needs an ADR: precedence with `CategoryFloors` (a user floor decides first), `AlwaysExportCategories` and `DiagnosticExemptCategories` under those prefixes, `FrameworkCategoryDefaults` off, AlwaysOn mode, and the `StartupReport` warning for overrides. The narrowed form of the deferred "raised root" in [analysis.md](analysis.md). |
 | C2 | Let the enrichment gate skip an event whose category verdict drops it and keeps it out of the buffer. | Hypothesis: about 300 ns and 0.9 KB per such event (the enrichment cost in `DroppedPathBenchmarks`). C1 removes most of these events; C2 still covers user floors with `PreErrorBufferExcludeCategories`. | None for exported or held events. |
 | C3 | `ThrowContextEnricher`: store only the `ExecutionContext` (it already restores `LogContext`) and skip a site whose context is the same reference as one already recorded. | Measured cost to cut: 292 ns and 274 B per throw. | None intended; replay order unchanged. |
-| C4 | Return early from the request-logging enrichment when the completion event will be dropped (excluded paths such as `/health`). | Hypothesis: most of the 3.8 us and 5.5 KB of a request row, per probe. Needs a row with an excluded path. | A request that steps up mid-flight logs without its fields. |
-| C5 | Per-request allocations: redact path, user agent and forwarded-for once per request, loops instead of LINQ in `ClientKind` and `ExcludedPaths`, the `RequestDelegate` overload of `Use`. | Hypothesis: a few hundred bytes per request, with redaction patterns set. | None. |
+| C4 | Return early from the request-logging enrichment when the completion event will be dropped (excluded paths such as `/health`). | Hypothesis was: most of the 3.8 us and 5.5 KB of a request row, per probe. Measured: 4,936 ns and 9.65 KB to 437 ns and 1.25 KB per `/health` request with 32 headers, see [C4](#c4-skipped-request-enrichment). | A request that steps up mid-flight logs without its fields. |
+| C5 | Per-request allocations: redact path, user agent and forwarded-for once per request, loops instead of LINQ in `ClientKind` and `ExcludedPaths`, the `RequestDelegate` overload of `Use`. | Hypothesis was: a few hundred bytes per request, with redaction patterns set. Measured: 520 B less per request with the summary on, 320 B without, see [C5](#c5-request-and-summary-allocation-cuts). The per-request redaction memo was left out. | None. |
 
 Not recommended on this evidence: `StepUpSink` (10 to 32 ns, 0 B), the side sinks (up to 74 ns, 0 B), the
 pre-error buffer (49 to 153 ns per hold) and the audit CPU path (108 to 400 ns before the disk, against an
 fsync measured in milliseconds).
 
-Until C1 is built, an application can get its effect for the HTTP client with configuration alone:
+Before 10.3.0, an application could get the effect of C1 for the HTTP client with configuration alone:
 
 ```json
 "Serilog": { "MinimumLevel": { "Override": { "System.Net.Http.HttpClient": "Warning" } } }
 ```
 
-That entry also blocks those events in Diagnostic mode, and `StartupReport` warns about it.
+That entry also blocks those events in Diagnostic mode, and `StartupReport` warns about it. From 10.3.0 the root
+cutoff does the same and is lifted in Diagnostic mode, so the entry should be removed (MIGRATION.md, v10.3.0).
 
 ## After the 10.3.0 changes
 

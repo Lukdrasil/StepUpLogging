@@ -1556,6 +1556,20 @@ application's events and the request summary instead of the framework's progress
 - `AlwaysOn` does not apply the defaults. Diagnostic mode lifts them unless a
   `DiagnosticExemptCategories` entry keeps them; such an entry may name a default prefix.
 
+Each default that is not flushed on error also gets a **root cutoff** (ADR 0049): below `Warning`
+the root logger drops the category's events before they are built, since nothing could export,
+hold or trigger on them. `ILogger.IsEnabled` below `Warning` is therefore `false` for those
+categories, and a factory `HttpClient` call costs 0.7 us and 2.6 KB instead of 8.0 us and 25 KB.
+The cutoff is never stricter than the category options:
+
+- A `CategoryFloors` or `AlwaysExportCategories` key equal to or above the prefix removes the
+  cutoff, so `"System.Net.Http.HttpClient": "Verbose"` makes `IsEnabled` true again. A key below
+  the prefix, such as `System.Net.Http.HttpClient.Keycloak`, keeps only that key's sources uncut.
+- `None` and `AlwaysOn` cut nothing, and Diagnostic mode cuts nothing until it ends.
+- `Warning`, `Error` and `Fatal` are never cut.
+- A `Serilog:MinimumLevel:Override` entry for the same prefix replaces the cutoff.
+- The startup summary names the cutoffs in effect (`root cutoffs ...`, or `none`).
+
 Bring one category back, or turn the defaults off:
 
 ```json

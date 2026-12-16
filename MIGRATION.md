@@ -1,3 +1,38 @@
+# Migrating to v10.3.0
+
+## `ILogger.IsEnabled` is false below `Warning` for cut framework categories
+
+**What changed.** The library adds a root cutoff for each framework default that is not kept in the pre-error buffer:
+`Microsoft.AspNetCore.Hosting.Diagnostics`, `Microsoft.AspNetCore.Routing`, `Microsoft.AspNetCore.Mvc`,
+`Microsoft.AspNetCore.Http.HttpResults`, `Microsoft.AspNetCore.Http.Result`, `Microsoft.AspNetCore.StaticFiles`,
+`System.Net.Http.HttpClient`, `Polly`, `Microsoft.EntityFrameworkCore.Database.Command`,
+`Microsoft.EntityFrameworkCore.Infrastructure` and `Npgsql.Command`. Below `Warning` the root logger drops their events
+before they are built, so `ILogger.IsEnabled(LogLevel.Information)` and lower is `false` for those categories. Until
+10.2.0 it was `true` at every level. Diagnostic mode cuts nothing until it ends. What is exported, held in the
+pre-error buffer or starts a step-up does not change: those events were always dropped. A root `Serilog:Filter` no
+longer sees them. The startup report names the cutoffs in effect (`root cutoffs ...`). See CONFIGURATION.md,
+"Categories", and ADR 0049.
+
+**Why.** Building events that are always dropped made one factory `HttpClient` call cost 8.0 us and 25 KB instead of
+0.7 us and 2.6 KB, and every ASP.NET Core hosting event 460 ns instead of 26 ns.
+
+**Migrate.** Nothing, unless your code reads `IsEnabled` for one of these categories and needs `true`. To restore it
+for one prefix, set a `Verbose` floor for it, which removes that cutoff and changes no export:
+
+```json
+{ "SerilogStepUp": { "CategoryFloors": { "System.Net.Http.HttpClient": "Verbose" } } }
+```
+
+That floor replaces the framework default for the prefix, so its events below `Warning` are exported during a step-up
+and flushed by an error again. To restore every prefix, and the 10.2.0 output with it:
+
+```json
+{ "SerilogStepUp": { "FrameworkCategoryDefaults": "None" } }
+```
+
+If you set `Serilog:MinimumLevel:Override` for `System.Net.Http.HttpClient` at `Warning` to get this effect before
+10.3.0, remove it: the cutoff does the same, and unlike the override it is lifted in Diagnostic mode.
+
 # Migrating to v10.2.0
 
 ## Factory clients log the values of visible outbound headers
