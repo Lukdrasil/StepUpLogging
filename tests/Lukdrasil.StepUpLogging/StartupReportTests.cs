@@ -45,6 +45,15 @@ public class StartupReportTests
         Assert.Contains("; root cutoffs System.Net.Http.HttpClient Warning, ", text, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Summary_WithTheConfigureHook_SaysNoRootCutoffs()
+    {
+        using var run = DiagnosticHost.Start([("Mode", "Auto")], registerFakeTime: false, builder => builder.AddStepUpLogging((_, _) => { }));
+
+        var text = Assert.Single(run.WithTemplate(StartupReport.SummaryTemplate)).RenderMessage();
+        Assert.Contains("; root cutoffs none; ", text, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("FrameworkCategoryDefaults", "None")]
     [InlineData("Mode", "AlwaysOn")]

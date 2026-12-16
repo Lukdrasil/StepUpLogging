@@ -194,8 +194,9 @@ public static class StepUpLoggingExtensions
         builder.Services.AddSingleton(sp =>
         {
             var settings = sp.GetRequiredService<StepUpSettings>();
+            // With the configure hook a consumer root sink sees every event, so the root cuts none (ADR 0049).
             return new StepUpLoggingController(settings, null, sp.GetService<TimeProvider>() ?? TimeProvider.System,
-                settings.Categories.RootCutoffs(StepUpPipeline.SerilogOverrideKeys(builder.Configuration)));
+                configure is null ? settings.Categories.RootCutoffs(StepUpPipeline.SerilogOverrideKeys(builder.Configuration)) : []);
         });
         if (configure is null)
         {

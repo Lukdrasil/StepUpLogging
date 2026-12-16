@@ -1565,7 +1565,8 @@ The cutoff is never stricter than the category options:
 - A `CategoryFloors` or `AlwaysExportCategories` key equal to or above the prefix removes the
   cutoff, so `"System.Net.Http.HttpClient": "Verbose"` makes `IsEnabled` true again. A key below
   the prefix, such as `System.Net.Http.HttpClient.Keycloak`, keeps only that key's sources uncut.
-- `None` and `AlwaysOn` cut nothing, and Diagnostic mode cuts nothing until it ends.
+- `None`, `AlwaysOn` and the `configure` hook of `AddStepUpLogging` cut nothing, and Diagnostic
+  mode cuts nothing until it ends.
 - `Warning`, `Error` and `Fatal` are never cut.
 - A `Serilog:MinimumLevel:Override` entry for the prefix or a parent of it removes the cutoff,
   so the entry governs. An entry below the prefix governs only its own sources.

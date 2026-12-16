@@ -94,6 +94,19 @@ public class RootCutoffTests
     }
 
     [Fact]
+    public void ConfigureHook_RegistersNoRootCutoffs_SoTheConsumerRootSinkSeesFrameworkEvents()
+    {
+        var consumer = new CollectingSink();
+        using var run = DiagnosticHost.Start([("Mode", "Auto")], registerFakeTime: false,
+            builder => builder.AddStepUpLogging((_, lc) => lc.WriteTo.Sink(consumer)));
+
+        Logger(run, Hosting).LogInformation("RC_HOSTING_INFO");
+
+        Assert.True(Logger(run, HttpClientHandler).IsEnabled(LogLevel.Trace));
+        Assert.Single(consumer.Events, e => e.MessageTemplate.Text == "RC_HOSTING_INFO");
+    }
+
+    [Fact]
     public void UserFloorBelowTheDefault_StillReachesThePolicy_WhileTheRestOfThePrefixIsCut()
     {
         using var run = Start([("CategoryFloors:System.Net.Http.HttpClient.Keycloak", "Debug"), ("StepUpLevel", "Debug")]);

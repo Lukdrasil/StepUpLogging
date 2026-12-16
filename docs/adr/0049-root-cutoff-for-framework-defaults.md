@@ -50,6 +50,10 @@ existing category options already express every case.
 > cutoff's prefix keeps the cutoff, since the user's longer key already wins for its sources. The controller owns
 > switches only for the cutoffs returned, and the startup summary names only those.
 
+> **Amended (2026-12-16, 10.3.0 review):** with the `configure` hook set the library registers no root cutoffs, and
+> the startup summary says `root cutoffs none`. A consumer root sink added through the hook sees every event, as it did
+> before 10.3.0. This matches ADR 0026 D2, which turns the enrichment gate off for the same reason.
+
 ## Consequences
 
 - `ILogger.IsEnabled` below the floor is false for the cut categories outside Diagnostic mode. That is the true answer,
