@@ -6,7 +6,8 @@
 visible outbound headers, such as `User-Agent`, `Content-Type`, `Retry-After` and `X-Request-Id`. Until 10.1.0 every
 value was logged as `*`. Every header that is not on the list, and every sensitive header, is still logged as `*`.
 `WWW-Authenticate` is no longer a sensitive header, so it can be made visible. These events are written at `Trace`, so
-they reach your logs only if you lowered the export level of `System.Net.Http.HttpClient` to `Verbose`. See
+they reach your logs only if you lowered the export level of `System.Net.Http.HttpClient` to `Verbose` and the
+step-up level (`StepUpLevel`) or the Diagnostic level (`DiagnosticLevel`) is `Verbose`. See
 CONFIGURATION.md, "Outbound header values".
 
 **Why.** A failed outgoing call should show which client made it, what the upstream answered with and how to find the

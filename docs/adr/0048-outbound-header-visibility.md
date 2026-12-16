@@ -15,7 +15,7 @@ text and the per-header properties. With nothing set, an incident log of a faile
 **D1. Outbound uses an allow-list.** Only a visible outbound header shows its value, and every other value stays masked,
 as .NET masks it. The built-in list holds headers that carry no secret or personal data and help an investigation. Two
 reviews (Fable and Opus) agreed on this list. A consumer replaces the list or only extends it. Rejected: a deny-list
-built from the sensitive headers, which shows the next vendor's unlisted secret header as soon as it appears.
+built from the sensitive headers, which shows the next vendor's unlisted header that carries a credential as soon as it appears.
 
 **D2. Precedence: library default, then the client, then the sensitive list.** The library sets its predicate as a
 default for every client. A client's own `RedactLoggedHeaders` replaces it, because .NET runs defaults before per-client

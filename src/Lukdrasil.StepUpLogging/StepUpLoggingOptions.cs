@@ -317,10 +317,10 @@ public sealed class StepUpLoggingOptions
     public int MaxBodyCaptureBytes { get; set; } = 16 * 1024;
 
     /// <summary>
-    /// Additional sensitive header names, matched ignoring case, whose values are hidden in the logged headers of inbound
+    /// Additional sensitive header names, matched ignoring case, whose values are masked in the logged headers of inbound
     /// requests and in the header logs of <c>IHttpClientFactory</c> clients. Built-in sensitive headers (Authorization,
     /// Cookie, Set-Cookie, X-API-Key, X-Auth-Token, X-Access-Token, Authorization-Token, Proxy-Authorization,
-    /// Proxy-Authenticate, Authentication-Info, X-Amz-Security-Token, Sec-WebSocket-Key) are always hidden in both directions.
+    /// Proxy-Authenticate, Authentication-Info, X-Amz-Security-Token, Sec-WebSocket-Key) are always masked in both directions.
     /// </summary>
     public string[] AdditionalSensitiveHeaders { get; set; } = [];
 
