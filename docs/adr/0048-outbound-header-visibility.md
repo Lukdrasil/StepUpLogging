@@ -38,5 +38,5 @@ every value they log stays masked.
   `VisibleOutboundHeaders` to `[]` restores mask-all.
 - A visible header's value does not pass through `RedactionRegexes` unless `RedactLogEventProperties` is on, because the
   predicate can only mask a whole value.
-- These events are exported only when a `CategoryFloors` entry or Diagnostic mode lowers the `Warning` floor on
-  `System.Net.Http.HttpClient`.
+- These events are `Verbose`, so they are exported only with a `Verbose` `CategoryFloors` entry on
+  `System.Net.Http.HttpClient` and a `Verbose` step-up level, or in Diagnostic mode with `DiagnosticLevel` `Verbose`.
