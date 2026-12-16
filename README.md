@@ -1740,8 +1740,10 @@ or the structured `ExceptionDetail` are swept too; a value with no match keeps i
 structure, and dictionary keys are never redacted. URI-like values (`PathString`, `QueryString`, `HostString`, `Uri`) are swept
 too: each is matched on its `ToString()` form, for `Uri` the decoded form the exporter renders,
 and exported as the redacted string when a pattern matched. Other non-string scalars (numbers,
-GUIDs, dates) are left as they are. The sweep reaches properties and nothing else. It does not touch
-message-template text or the exception itself (its message and stack trace): an interpolated `logger.LogInformation($"token={t}")`
+GUIDs, dates) are left as they are. The exception's message, stack trace and full text are redacted
+too; a redacted exception is exported as a replacement whose OTLP `exception.type` is
+`Lukdrasil.StepUpLogging.RedactedException`, with the original type name at the start of its text.
+It does not touch message-template text: an interpolated `logger.LogInformation($"token={t}")`
 bakes the value into the template and produces no property, so it is logged verbatim whatever the
 flag says. It skips the twelve top-level properties the library stamps itself (`TraceId`, `SourceContext`,
 `ServiceInstanceId` and nine more — the `RedactLogEventProperties` XML doc lists them and the

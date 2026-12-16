@@ -57,6 +57,22 @@ Three facts about the existing pipeline constrain the answer:
    group on. Rejected: the cure is worse than the disease, and the pattern it covers is already
    flagged by analyzers.
 
+   > **Amended (2026-12-16, 10.3.0 simulation remediation M5):** exception text is no longer out of
+   > scope. An enricher cannot replace `LogEvent.Exception`, so the swap happens where events enter the
+   > two output loggers (gated and bypass): `ExceptionTextRedactionSink` is the entry of each when the
+   > flag is on and a pattern is compiled. An event whose exception `Message`, `StackTrace` or
+   > `ToString()` text holds a match is passed on as a copy carrying an internal sealed
+   > `RedactedException`, whose `Message`, `StackTrace` and `ToString()` return the redacted text of the
+   > original; the original type name stays at the start of the full text, and inner exceptions are
+   > covered through it. An event with no match is passed on unchanged, with its original exception.
+   > Known cost: on a redacted event the OTLP `exception.type` attribute is
+   > `Lukdrasil.StepUpLogging.RedactedException`, not the original type; `exception.message` and
+   > `exception.stacktrace` are redacted. The root sinks report the original event to the completion
+   > receipt before or after writing it to an output logger, so a copied event counts as exported
+   > (ADR 0043 D3). The `ExceptionDetail` property is covered by the D1 recursion, not by this swap.
+   > A sink added on the root through the `configure` hook is not behind an output logger and receives
+   > the original exception. Message template text stays out of scope as decided above.
+
 3. **Opt-in through a new `bool RedactLogEventProperties`, default `false`.** `RedactionRegexes`
    keeps its current meaning — HTTP input only — until the flag is set. Rejected: treating a
    non-empty `RedactionRegexes` as the switch. This library ships as a versioned NuGet package;

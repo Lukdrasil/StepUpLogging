@@ -87,6 +87,19 @@ are never redacted. With the flag off nothing changes. See ADR 0022.
 destructured objects and exception details for unexpected `[REDACTED]`, and narrow the pattern. A field nested under a
 `RedactionExemptProperties` name is redacted, because that list names top-level properties only.
 
+## `RedactLogEventProperties` redacts exception text
+
+**What changed.** With `RedactLogEventProperties` on, `RedactionRegexes` also apply to the message, stack trace and
+full text of a logged exception, in every output: `@x` in console and file, and the OTLP `exception.message` and
+`exception.stacktrace`. Until 10.2.0 the exception text was exported unredacted. An event whose exception holds a match
+is exported with a replacement exception, so its OTLP `exception.type` is `Lukdrasil.StepUpLogging.RedactedException`;
+the original type name stays at the start of the exception text. An exception with no match is exported unchanged.
+With the flag off nothing changes. See ADR 0022.
+
+**Migrate.** If a dashboard or alert groups by `exception.type`, expect `Lukdrasil.StepUpLogging.RedactedException`
+on events where something was redacted, and find the original type at the start of `exception.stacktrace`. Check
+that no pattern is broad enough to match ordinary exception text, such as type names or file paths.
+
 # Migrating to v10.2.0
 
 ## Factory clients log the values of visible outbound headers
