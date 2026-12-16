@@ -34,6 +34,7 @@ internal sealed class CategoryPolicy
     private readonly string[] _neverTrigger;
     private readonly string[] _alwaysExport;
     private readonly bool _hasExportRules;
+    private readonly RootCutoff[] _rootCutoffs;
 
     internal CategoryPolicy(StepUpLoggingOptions options)
     {
@@ -52,15 +53,18 @@ internal sealed class CategoryPolicy
         _neverTrigger = StepUpSettings.NonBlank(options.NeverTriggerCategories);
         _alwaysExport = StepUpSettings.NonBlank(options.AlwaysExportCategories);
         _hasExportRules = _neverStepUp.Length > 0 || _floors.Length > 0 || _frameworkDefaults.Length > 0 || _bufferExcluded.Length > 0;
-        RootCutoffs = CutoffsFor(frameworkDefaults, [.. _floors.Select(f => f.Key).Concat(_alwaysExport).Distinct(StringComparer.Ordinal)]);
+        _rootCutoffs = CutoffsFor(frameworkDefaults, [.. _floors.Select(f => f.Key).Concat(_alwaysExport).Distinct(StringComparer.Ordinal)]);
     }
 
     /// <summary>
-    /// The root cutoffs (ADR 0049 D1, D2): one per framework default not kept in the buffer, at its floor, unless a
+    /// The root cutoffs (ADR 0049 D1, D2, D4): one per framework default not kept in the buffer, at its floor, unless a
     /// <c>CategoryFloors</c> or <c>AlwaysExportCategories</c> key is equal to or above its prefix; each such key below
-    /// the prefix gets its own Verbose cutoff, so its sources still reach the policy.
+    /// the prefix gets its own Verbose cutoff, so its sources still reach the policy. None is equal to or below one of
+    /// <paramref name="serilogOverrideKeys"/>, the keys under <c>Serilog:MinimumLevel:Override</c>: Serilog applies the
+    /// longest matching key, so such a cutoff would beat the user's override.
     /// </summary>
-    internal RootCutoff[] RootCutoffs { get; }
+    internal RootCutoff[] RootCutoffs(string[] serilogOverrideKeys)
+        => [.. _rootCutoffs.Where(cutoff => !serilogOverrideKeys.Any(key => CategoryPrefix.Matches(cutoff.Prefix, key)))];
 
     /// <summary>Whether any always-export prefix is configured, so the pipeline registers <see cref="AlwaysExportEnricher"/> only when it can mark an event.</summary>
     internal bool HasAlwaysExport => _alwaysExport.Length > 0;

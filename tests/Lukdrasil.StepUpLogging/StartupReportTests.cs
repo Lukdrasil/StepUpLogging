@@ -35,6 +35,16 @@ public class StartupReportTests
         Assert.Contains(", Npgsql.Command Warning; ", text, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Summary_LeavesOutTheCutoffsAUserSerilogOverrideReplaces()
+    {
+        using var run = StartWithSerilog([], ("MinimumLevel:Override:Microsoft.AspNetCore", "Warning"));
+
+        var text = Assert.Single(run.WithTemplate(StartupReport.SummaryTemplate)).RenderMessage();
+        Assert.DoesNotContain("Microsoft.AspNetCore.", text, StringComparison.Ordinal);
+        Assert.Contains("; root cutoffs System.Net.Http.HttpClient Warning, ", text, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("FrameworkCategoryDefaults", "None")]
     [InlineData("Mode", "AlwaysOn")]

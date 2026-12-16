@@ -159,7 +159,7 @@ Each prefix that is not kept in the buffer also gets a **root cutoff** (ADR 0049
 - A key below the prefix (`System.Net.Http.HttpClient.Keycloak`) keeps that key's sources uncut, and the rest of the prefix stays cut.
 - `FrameworkCategoryDefaults` `None` and `Mode` `AlwaysOn` cut nothing. Diagnostic mode cuts nothing until it ends. A `DiagnosticExemptCategories` prefix still keeps its floor then: its events are built and dropped by the floor.
 - `Warning`, `Error` and `Fatal` are never cut.
-- A `Serilog:MinimumLevel:Override` entry for the same prefix replaces the cutoff.
+- A `Serilog:MinimumLevel:Override` entry for the prefix or a parent of it (`Microsoft.AspNetCore` for `Microsoft.AspNetCore.Hosting.Diagnostics`) removes the cutoff, so the entry governs, in Diagnostic mode too. An entry below the prefix governs its own sources, and the rest of the prefix stays cut.
 
 The startup summary names the cutoffs in effect, for example `root cutoffs Microsoft.AspNetCore.Hosting.Diagnostics Warning, ...`, or `root cutoffs none`.
 

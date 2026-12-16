@@ -27,6 +27,7 @@ internal sealed class StepUpPipeline(IHostApplicationBuilder builder, StepUpSett
     private const string UsingSection = "Serilog:Using";
     internal const string LevelSwitchesSection = "Serilog:LevelSwitches";
     private const string FilterSwitchesSection = "Serilog:FilterSwitches";
+    internal const string OverrideSection = "Serilog:MinimumLevel:Override";
 
     private StepUpLoggingOptions Options => settings.Options;
 
@@ -51,12 +52,16 @@ internal sealed class StepUpPipeline(IHostApplicationBuilder builder, StepUpSett
         var auditSinks = CreateAuditSinkLogger(builder.Configuration);
         var bypassLogger = CreateBypassLogger(gatedConfig, auditSinks);
         controller.SetSummaryLogger(bypassLogger);
-        StartupReport.Write(bypassLogger, settings, optionsSection, builder.Configuration, logFilePath, controller.DiagnosticExpiresAt);
+        StartupReport.Write(bypassLogger, settings, optionsSection, builder.Configuration, logFilePath, controller);
 
         WriteRootSinks(lc, controller, CreateGatedLogger(gatedConfig, auditSinks), bypassLogger);
         configure?.Invoke(services, lc);
         ApplyRedactionEnricher(lc, needsEnrichment);
     }
+
+    /// <summary>The keys under <c>Serilog:MinimumLevel:Override</c>, which no root cutoff may be equal to or below (ADR 0049 D4).</summary>
+    internal static string[] SerilogOverrideKeys(IConfiguration appConfig)
+        => [.. appConfig.GetSection(OverrideSection).GetChildren().Select(entry => entry.Key)];
 
     /// <summary>
     /// Writes the root sinks in pipeline order: the step-up gate to <paramref name="gatedOutput"/>, the pre-error

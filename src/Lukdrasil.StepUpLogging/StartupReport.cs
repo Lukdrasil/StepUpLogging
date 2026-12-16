@@ -44,14 +44,14 @@ internal static class StartupReport
             opts => opts.RequestSummaryOnError != RequestSummaryOnErrorMode.Keep && !opts.AlwaysLogRequestSummary),
     ];
 
-    internal static void Write(Serilog.ILogger logger, StepUpSettings settings, IConfigurationSection section, IConfiguration appConfig, string? logFilePath, DateTimeOffset diagnosticExpiresAt)
+    internal static void Write(Serilog.ILogger logger, StepUpSettings settings, IConfigurationSection section, IConfiguration appConfig, string? logFilePath, StepUpLoggingController controller)
     {
         var opts = settings.Options;
         if (opts.WriteStartupSummary)
         {
             logger.Information(SummaryTemplate,
                 opts.Mode.ToString(), opts.BaseLevel, opts.StepUpLevel, opts.DurationSeconds, Outputs(opts, logFilePath),
-                opts.FrameworkCategoryDefaults.ToString(), RootCutoffsText(settings), opts.ClientIpLogging.ToString(), opts.ClientIpLoggingOnClientError.ToString(), opts.ClientIpAudit.ToString(), RequestSummaryText(opts));
+                opts.FrameworkCategoryDefaults.ToString(), RootCutoffsText(controller), opts.ClientIpLogging.ToString(), opts.ClientIpLoggingOnClientError.ToString(), opts.ClientIpAudit.ToString(), RequestSummaryText(opts));
         }
 
         foreach (var key in UnknownKeys(section))
@@ -69,7 +69,7 @@ internal static class StartupReport
             logger.Warning(SerilogOverrideTemplate, key, level.ToString(), level > LogEventLevel.Warning ? AboveFloorAdvice : UseFloorAdvice);
         }
 
-        WriteLevelWarnings(logger, settings, diagnosticExpiresAt);
+        WriteLevelWarnings(logger, settings, controller.DiagnosticExpiresAt);
     }
 
     // A StepUpLevel or DiagnosticLevel not strictly more verbose than BaseLevel (numerically >= it, since a more
@@ -108,7 +108,7 @@ internal static class StartupReport
     private static IEnumerable<(string Key, LogEventLevel Level)> HidingOverrides(IConfiguration appConfig, StepUpSettings settings)
     {
         var mostVerbose = new[] { settings.BaseLevel, settings.StepUpLevel, settings.InitialLevel }.Min();
-        foreach (var entry in appConfig.GetSection("Serilog:MinimumLevel:Override").GetChildren())
+        foreach (var entry in appConfig.GetSection(StepUpPipeline.OverrideSection).GetChildren())
         {
             if (OverrideLevel(appConfig, entry.Value) is { } level && level > mostVerbose)
             {
@@ -141,10 +141,10 @@ internal static class StartupReport
             ? nameof(StepUpLoggingOptions.AdditionalVisibleOutboundHeaders)
             : nameof(StepUpLoggingOptions.VisibleOutboundHeaders);
 
-    private static string RootCutoffsText(StepUpSettings settings)
-        => settings.Categories.RootCutoffs.Length == 0
+    private static string RootCutoffsText(StepUpLoggingController controller)
+        => controller.RootCutoffs.Length == 0
             ? "none"
-            : string.Join(", ", settings.Categories.RootCutoffs.Select(c => $"{c.Prefix} {c.Level}"));
+            : string.Join(", ", controller.RootCutoffs.Select(c => $"{c.Cutoff.Prefix} {c.Cutoff.Level}"));
 
     private static string RequestSummaryText(StepUpLoggingOptions opts)
         => (opts.AlwaysLogRequestSummary, opts.AlwaysLogOutboundRequestSummary) switch

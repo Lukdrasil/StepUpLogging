@@ -1567,7 +1567,8 @@ The cutoff is never stricter than the category options:
   the prefix, such as `System.Net.Http.HttpClient.Keycloak`, keeps only that key's sources uncut.
 - `None` and `AlwaysOn` cut nothing, and Diagnostic mode cuts nothing until it ends.
 - `Warning`, `Error` and `Fatal` are never cut.
-- A `Serilog:MinimumLevel:Override` entry for the same prefix replaces the cutoff.
+- A `Serilog:MinimumLevel:Override` entry for the prefix or a parent of it removes the cutoff,
+  so the entry governs. An entry below the prefix governs only its own sources.
 - The startup summary names the cutoffs in effect (`root cutoffs ...`, or `none`).
 
 Bring one category back, or turn the defaults off:

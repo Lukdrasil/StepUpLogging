@@ -42,6 +42,14 @@ the switches, and `StepUpPipeline` registers the cutoffs on the root before it r
 `Serilog:MinimumLevel:Override` entry for the same key replaces the library's cutoff. There is no new option: the
 existing category options already express every case.
 
+> **Amended (2026-12-16, 10.3.0 review):** "for the same key" was too narrow. Serilog applies the longest matching
+> `MinimumLevel.Override` key, so a cutoff or carve-out below a user's key beat it: a user
+> `Microsoft.AspNetCore: Error` let Hosting Warnings through, and in Diagnostic mode the open cutoffs overrode it.
+> `CategoryPolicy.RootCutoffs` now takes the keys under `Serilog:MinimumLevel:Override` and returns no cutoff or
+> carve-out whose prefix is equal to or below one of them (the `CategoryPrefix` rule). A user key strictly below a
+> cutoff's prefix keeps the cutoff, since the user's longer key already wins for its sources. The controller owns
+> switches only for the cutoffs returned, and the startup summary names only those.
+
 ## Consequences
 
 - `ILogger.IsEnabled` below the floor is false for the cut categories outside Diagnostic mode. That is the true answer,

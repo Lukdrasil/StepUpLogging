@@ -191,8 +191,12 @@ public static class StepUpLoggingExtensions
 
         builder.Services.AddSingleton(sp => new StepUpSettings(sp.GetRequiredService<IOptions<StepUpLoggingOptions>>().Value));
         builder.Services.AddSingleton(sp => CompiledRedactionPatterns.From(sp.GetRequiredService<StepUpSettings>().Options));
-        builder.Services.AddSingleton(sp => new StepUpLoggingController(
-            sp.GetRequiredService<StepUpSettings>(), null, sp.GetService<TimeProvider>() ?? TimeProvider.System));
+        builder.Services.AddSingleton(sp =>
+        {
+            var settings = sp.GetRequiredService<StepUpSettings>();
+            return new StepUpLoggingController(settings, null, sp.GetService<TimeProvider>() ?? TimeProvider.System,
+                settings.Categories.RootCutoffs(StepUpPipeline.SerilogOverrideKeys(builder.Configuration)));
+        });
         if (configure is null)
         {
             // With the configure hook a consumer root sink sees every event, so no completion event may skip enrichment.

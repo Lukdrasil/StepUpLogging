@@ -346,7 +346,7 @@ public class CategoryPolicyTests
                 "Microsoft.EntityFrameworkCore.Infrastructure Warning",
                 "Npgsql.Command Warning",
             ],
-            policy.RootCutoffs.Select(c => $"{c.Prefix} {c.Level}"));
+            policy.RootCutoffs([]).Select(c => $"{c.Prefix} {c.Level}"));
     }
 
     [Theory]
@@ -364,10 +364,10 @@ public class CategoryPolicyTests
             ? new StepUpLoggingOptions { CategoryFloors = new() { [key] = "Information" } }
             : new StepUpLoggingOptions { AlwaysExportCategories = [key] });
 
-        var underSystemNet = policy.RootCutoffs.Where(c => c.Prefix.StartsWith("System.Net", StringComparison.Ordinal));
+        var underSystemNet = policy.RootCutoffs([]).Where(c => c.Prefix.StartsWith("System.Net", StringComparison.Ordinal));
 
         Assert.Equal(expectedUnderSystemNet, string.Join("; ", underSystemNet.Select(c => $"{c.Prefix} {c.Level}")));
-        Assert.Contains(policy.RootCutoffs, c => c.Prefix == "Npgsql.Command");
+        Assert.Contains(policy.RootCutoffs([]), c => c.Prefix == "Npgsql.Command");
     }
 
     [Fact]
@@ -376,19 +376,19 @@ public class CategoryPolicyTests
         const string key = "Polly.Retry";
         var policy = new CategoryPolicy(new StepUpLoggingOptions { CategoryFloors = new() { [key] = "Debug" }, AlwaysExportCategories = [key] });
 
-        Assert.Single(policy.RootCutoffs, c => c.Prefix == key);
+        Assert.Single(policy.RootCutoffs([]), c => c.Prefix == key);
     }
 
     [Fact]
     public void RootCutoffs_PresetNone_AreEmpty()
     {
-        Assert.Empty(new CategoryPolicy(new StepUpLoggingOptions { FrameworkCategoryDefaults = FrameworkCategoryPreset.None }).RootCutoffs);
+        Assert.Empty(new CategoryPolicy(new StepUpLoggingOptions { FrameworkCategoryDefaults = FrameworkCategoryPreset.None }).RootCutoffs([]));
     }
 
     [Fact]
     public void RootCutoffs_AlwaysOn_AreEmpty()
     {
-        Assert.Empty(new CategoryPolicy(new StepUpLoggingOptions { Mode = StepUpMode.AlwaysOn }).RootCutoffs);
+        Assert.Empty(new CategoryPolicy(new StepUpLoggingOptions { Mode = StepUpMode.AlwaysOn }).RootCutoffs([]));
     }
 
     [Fact]

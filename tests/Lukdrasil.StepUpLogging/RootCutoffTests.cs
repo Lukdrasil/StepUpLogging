@@ -54,6 +54,46 @@ public class RootCutoffTests
     }
 
     [Fact]
+    public void UserSerilogOverride_AboveTheCutoff_KeepsHostingWarningsDropped()
+    {
+        using var run = Start([], ("Serilog:MinimumLevel:Override:Microsoft.AspNetCore", "Error"));
+
+        Assert.False(Logger(run, Hosting).IsEnabled(LogLevel.Warning));
+        Assert.True(Logger(run, Hosting).IsEnabled(LogLevel.Error));
+    }
+
+    [Fact]
+    public void UserSerilogOverride_AboveTheCutoff_StillGovernsInDiagnosticMode()
+    {
+        using var run = Start([("Mode", "Diagnostic"), ("DiagnosticLevel", "Verbose")], ("Serilog:MinimumLevel:Override:Microsoft.AspNetCore", "Error"));
+
+        Assert.True(run.Controller.IsDiagnosticActive);
+        Assert.False(Logger(run, Hosting).IsEnabled(LogLevel.Information));
+    }
+
+    [Theory]
+    [InlineData("System.Net.Http.HttpClient")]
+    [InlineData("System.Net.Http.HttpClient.Keycloak")]
+    public void UserFloorBelowAUserSerilogOverride_GetsNoCarveOutThatBeatsIt(string overrideKey)
+    {
+        using var run = Start(
+            [("CategoryFloors:System.Net.Http.HttpClient.Keycloak.ClientHandler", "Debug")],
+            ("Serilog:MinimumLevel:Override:" + overrideKey, "Warning"));
+
+        Assert.False(Logger(run, HttpClientHandler).IsEnabled(LogLevel.Information));
+        Assert.True(Logger(run, HttpClientHandler).IsEnabled(LogLevel.Warning));
+    }
+
+    [Fact]
+    public void UserSerilogOverride_BelowTheCutoff_KeepsTheCutoffForTheRestOfThePrefix()
+    {
+        using var run = Start([], ("Serilog:MinimumLevel:Override:System.Net.Http.HttpClient.Keycloak", "Debug"));
+
+        Assert.True(Logger(run, HttpClientHandler).IsEnabled(LogLevel.Debug));
+        Assert.False(Logger(run, OtherHttpClient).IsEnabled(LogLevel.Information));
+    }
+
+    [Fact]
     public void UserFloorBelowTheDefault_StillReachesThePolicy_WhileTheRestOfThePrefixIsCut()
     {
         using var run = Start([("CategoryFloors:System.Net.Http.HttpClient.Keycloak", "Debug"), ("StepUpLevel", "Debug")]);

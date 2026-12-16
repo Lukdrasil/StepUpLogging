@@ -53,16 +53,17 @@ public sealed class StepUpLoggingController : IDisposable
     /// <summary>
     /// Creates a controller. Ownership of <paramref name="summaryLogger"/>, the bypass logger for summaries and
     /// Warnings, transfers to the controller: <see cref="Dispose"/> disposes it. <paramref name="timeProvider"/> times
-    /// the step-down, the rate limit, the cap, the cooldown and the Diagnostic window.
+    /// the step-down, the rate limit, the cap, the cooldown and the Diagnostic window. The controller owns one switch per
+    /// entry of <paramref name="rootCutoffs"/>.
     /// </summary>
-    internal StepUpLoggingController(StepUpSettings settings, Serilog.ILogger? summaryLogger, TimeProvider timeProvider)
+    internal StepUpLoggingController(StepUpSettings settings, Serilog.ILogger? summaryLogger, TimeProvider timeProvider, RootCutoff[]? rootCutoffs = null)
     {
         _settings = settings;
         _summaryLogger = summaryLogger;
         _time = timeProvider;
         _lastTriggerTimestamp = timeProvider.GetTimestamp();
         LevelSwitch = new LoggingLevelSwitch(settings.InitialLevel);
-        RootCutoffs = [.. settings.Categories.RootCutoffs.Select(c => (c, new LoggingLevelSwitch(settings.Mode == StepUpMode.Diagnostic ? LogEventLevel.Verbose : c.Level)))];
+        RootCutoffs = [.. (rootCutoffs ?? []).Select(c => (c, new LoggingLevelSwitch(settings.Mode == StepUpMode.Diagnostic ? LogEventLevel.Verbose : c.Level)))];
         if (settings.Mode == StepUpMode.Diagnostic)
         {
             DiagnosticExpiresAt = StartDiagnostic();
