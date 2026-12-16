@@ -176,7 +176,6 @@ internal sealed class StepUpRequestLogging(StepUpSettings settings, StepUpLoggin
 
         var path = ExcludedPaths.NormalizedPath(request);
         var redactedPath = redactions.Redact(patterns, path, "path");
-        diagnosticContext.Set("RequestPath", redactedPath);
         diagnosticContext.Set(LogProperties.QueryString, redactions.Redact(patterns, request.QueryString.Value ?? string.Empty, "query_string"));
         if (request.RouteValues.Count > 0)
         {

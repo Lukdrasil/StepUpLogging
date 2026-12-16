@@ -242,6 +242,16 @@ public class RequestPathRedactionTests
     }
 
     [Fact]
+    public async Task HttpEventRequestPath_KeepsTheTrailingSlash()
+    {
+        const string path = "/api/v2/Other/Thing/xyz789/";
+
+        var captured = await SendAsync(path, Patterns(ActionLinksPattern));
+
+        Assert.Equal(path, Scalar(Assert.Single(captured.HttpEvents), "RequestPath"));
+    }
+
+    [Fact]
     public async Task ExcludedRawPath_EmitsNoSummary_EvenWhenPatternRewritesPath()
     {
         var captured = await SendAsync(ActionLinksPath, Patterns(ActionLinksPattern), ["/api/v2/Public/ActionLinks/*"]);
