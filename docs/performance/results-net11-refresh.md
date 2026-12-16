@@ -120,3 +120,23 @@ Until C1 is built, an application can get its effect for the HTTP client with co
 ```
 
 That entry also blocks those events in Diagnostic mode, and `StartupReport` warns about it.
+
+## C4: skipped request enrichment
+
+The request middleware collects no fields (headers, addresses, token ids, route values, query string) for a
+completion event below Warning that the enrichment gate drops: level below `min(live switch, StepUpLevel, Error)`
+(ADR 0026). It still collects them when the completion source is in `AlwaysExportCategories` or the `configure`
+hook adds a root sink. `RequestLoggingBenchmarks` gains `ExcludedPath`: the request goes to `/health`, whose
+Verbose completion event and summary are dropped, so the row exports nothing.
+
+**Pending central run.** Before is the new `ExcludedPath = True` rows run against the library at `a21c622`, after
+is the same rows at the C4 commit, both with `--job short` on .NET 11.
+
+| `RequestLoggingBenchmarks`, `ExcludedPath = True` | Before | After |
+|---|---|---|
+| Stepped False, 4 headers, summary off | pending | pending |
+| Stepped False, 32 headers, summary off | pending | pending |
+| Stepped False, 32 headers, summary on | pending | pending |
+| Stepped True, 32 headers, summary off | pending | pending |
+
+The `ExcludedPath = False` rows must not change.

@@ -9,8 +9,9 @@ namespace Lukdrasil.StepUpLogging.Benchmarks;
 
 /// <summary>
 /// What one request costs through the middleware <c>UseStepUpRequestLogging()</c> adds, over an endpoint
-/// that does nothing: with the pipeline stepped up and not, with and without the request summary, and
-/// with few and many request headers. Five redaction patterns are configured, as in a host that redacts.
+/// that does nothing: with the pipeline stepped up and not, with and without the request summary, with few and
+/// many request headers, and on a normal or an excluded path. Five redaction patterns are configured, as in a host
+/// that redacts.
 /// </summary>
 [MemoryDiagnoser]
 [BenchmarkCategory("Logging")]
@@ -34,6 +35,10 @@ public class RequestLoggingBenchmarks
     [Params(false, true)]
     public bool AlwaysLogRequestSummary { get; set; }
 
+    /// <summary>Whether the request is on the excluded path <c>/health</c>, whose Verbose completion event and summary are dropped.</summary>
+    [Params(false, true)]
+    public bool ExcludedPath { get; set; }
+
     /// <summary>Builds the pipeline, steps it up when asked, and checks how many events one request exports.</summary>
     [GlobalSetup]
     public async Task Setup()
@@ -49,9 +54,14 @@ public class RequestLoggingBenchmarks
         app.Run(_ => Task.CompletedTask);
         _pipeline = app.Build();
         _context = BenchmarkFixtures.Request(HeaderCount);
+        if (ExcludedPath)
+        {
+            _context.Request.Path = "/health";
+        }
+
         StepUpWhenAsked();
 
-        var expected = (Stepped ? 1 : 0) + (AlwaysLogRequestSummary ? 1 : 0);
+        var expected = ExcludedPath ? 0 : (Stepped ? 1 : 0) + (AlwaysLogRequestSummary ? 1 : 0);
         var exported = await ExportedByOneRequest();
         BenchmarkFixtures.Require(exported == expected, $"one request exported {exported} events, expected {expected}");
     }
