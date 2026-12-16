@@ -19,6 +19,7 @@ Tags before 1.8.0 predate this file.
 Measurements: .NET 11, `--job short`, see docs/performance/results-net11-refresh.md, "After the 10.3.0 changes".
 
 ### Fixed
+- `AddStepUpLogging()` called before the app's own `AddOpenTelemetry().UseOtlpExporter()` or `AddOtlpExporter()` no longer stops the host with "Multiple calls to UseOtlpExporter" or "Signal-specific AddOtlpExporter methods and the cross-cutting UseOtlpExporter method". The library no longer calls `UseOtlpExporter()`: it registers the OpenTelemetry SDK with a tracer and a meter provider and adds its OTLP exporter to each when the providers are built, unless the app registers `UseOtlpExporter()` or `AddOtlpExporter()`, in either order. Traces and metrics are exported once per signal. The library's OTel SDK log exporter is gone; logs still go through the Serilog OTLP sink.
 - A `Serilog:WriteTo` File sink without `shared: true` corrupted lines: each entry was built twice, once for the gated and once for the bypass output, and the two instances interleaved their writes to one file. Each entry is now built once and both outputs write to it, as `Serilog:AuditTo` sinks already were, so `shared: true` is no longer needed. Gating is unchanged (ADR 0003).
 
 ## [10.2.0] - 2026-12-16

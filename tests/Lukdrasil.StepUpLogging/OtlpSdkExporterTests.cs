@@ -54,6 +54,34 @@ public class OtlpSdkExporterTests
         Assert.Equal(1, collector.Count("/v1/metrics"));
     }
 
+    [Theory]
+    [InlineData(AppExporter.None)]
+    [InlineData(AppExporter.UseOtlpExporterAfter)]
+    [InlineData(AppExporter.AddOtlpExporterAfter)]
+    public void AddStepUpLoggingBeforeSdk_HostStartsAndExportsTracesAndMetricsOnce(AppExporter appExporter)
+    {
+        using var collector = new RecordingCollector();
+        using var environment = new OtlpEnvironment(collector.Endpoint);
+        var builder = Host.CreateApplicationBuilder();
+        builder.Services.ConfigureOpenTelemetryTracerProvider(t => t.AddSource(ProbeName));
+        builder.Services.ConfigureOpenTelemetryMeterProvider(m => m.AddMeter(ProbeName));
+        builder.AddStepUpLogging(o => o.EnableConsoleLogging = false);
+        AddAppExporter(builder, appExporter, before: false);
+
+        using (var host = builder.Build())
+        {
+            host.Start();
+            using var source = new ActivitySource(ProbeName);
+            using var meter = new Meter(ProbeName);
+            source.StartActivity("probe")?.Dispose();
+            meter.CreateCounter<long>("probe").Add(1);
+            host.StopAsync().GetAwaiter().GetResult();
+        }
+
+        Assert.Equal(1, collector.Count("/v1/traces"));
+        Assert.Equal(1, collector.Count("/v1/metrics"));
+    }
+
     [Fact]
     public void SdkRegisteredBeforeAddStepUpLogging_OtlpDisabled_ExportsNoTracesOrMetrics()
     {
