@@ -75,6 +75,7 @@ public class RequestSummaryOnErrorTests
                 app.UseStepUpRequestLogging();
                 app.MapGet("/status/{code:int}", (int code) => Results.StatusCode(code));
                 app.MapGet("/throw", IResult () => throw new InvalidOperationException("boom"));
+                app.MapGet("/throw-secret", IResult () => throw new InvalidOperationException("boom secret-abc"));
                 app.MapGet("/abort/{code:int}", (int code, HttpContext context) =>
                 {
                     context.Response.StatusCode = code;
@@ -194,6 +195,21 @@ public class RequestSummaryOnErrorTests
         Assert.True(IsCompletion(completion));
         Assert.Equal(LogEventLevel.Error, completion.Level);
         Assert.Equal(UserAgent, Scalar(completion, "UserAgent"));
+    }
+
+    [Fact]
+    public async Task Omit_AnUnhandledExceptionWithARedactedMessage_WritesOnlyTheRedactedCompletionEvent()
+    {
+        var events = await ExportedAsync(
+            "/throw-secret",
+            ("RequestSummaryOnError", "Omit"),
+            ("RedactLogEventProperties", "true"),
+            ("RedactionRegexes:0", "secret-[a-z]+"));
+
+        var completion = Assert.Single(events);
+        Assert.True(IsCompletion(completion));
+        Assert.Contains("boom [REDACTED]", completion.Exception!.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("secret-abc", completion.Exception.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

@@ -241,7 +241,8 @@ public sealed class StepUpLoggingOptions
     /// structured <c>ExceptionDetail</c>), a sequence or a dictionary. A URI-like value is matched on its
     /// <c>ToString()</c> form (for <c>Uri</c> the decoded form) and exported as the redacted string only
     /// when a pattern matched. A value with no match keeps its instance, type and structure; only the
-    /// branch that holds a match is rebuilt. Default: false.
+    /// branch that holds a match is rebuilt. The message, stack trace and full text of an exported event's
+    /// exception are redacted too, on the gated and the bypass output. Default: false.
     /// </summary>
     /// <remarks>
     /// Sweeps log event properties for secrets logged through <c>ILogger</c>, <c>LogImmediate*</c>,
@@ -267,10 +268,13 @@ public sealed class StepUpLoggingOptions
     ///
     /// What the sweep does NOT reach:
     /// <list type="bullet">
-    /// <item>Message template text and the exception itself (its message and stack trace); the
-    /// structured <c>ExceptionDetail</c> property is a property and is swept. An interpolated
-    /// <c>logger.LogInformation($"token={t}")</c> bakes the value into the template itself and
-    /// produces no property, so it is logged verbatim.</item>
+    /// <item>Message template text. An interpolated <c>logger.LogInformation($"token={t}")</c> bakes the
+    /// value into the template itself and produces no property, so it is logged verbatim.</item>
+    /// <item>The original exception type of a redacted exception: an event whose exception text holds a match is
+    /// exported with a replacement exception that returns the redacted text, so the OTLP <c>exception.type</c> names
+    /// the replacement type and the original type name appears only at the start of the full text. An event whose
+    /// exception holds no match keeps its exception. A sink added on the root through the <c>configure</c> hook
+    /// receives the original exception.</item>
     /// <item>Dictionary keys, and anything that is not a string or URI-like scalar: other non-string
     /// scalars (numbers, GUIDs, dates) are left as they are.</item>
     /// <item>The properties the library stamps itself — <c>TraceId</c>, <c>SpanId</c>,

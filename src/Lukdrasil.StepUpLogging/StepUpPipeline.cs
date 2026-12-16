@@ -244,7 +244,23 @@ internal sealed class StepUpPipeline(IHostApplicationBuilder builder, StepUpSett
         return WithOutputs(cfg, configSinks, ownsConfigSinks: true).CreateLogger();
     }
 
+    /// <summary>
+    /// Writes the outputs to <paramref name="cfg"/>, behind an <see cref="ExceptionTextRedactionSink"/> when
+    /// <see cref="StepUpLoggingOptions.RedactLogEventProperties"/> is on and a pattern is compiled, so both output
+    /// loggers export redacted exception text (ADR 0022 D2 amendment).
+    /// </summary>
     private LoggerConfiguration WithOutputs(LoggerConfiguration cfg, ILogger?[] configSinks, bool ownsConfigSinks)
+    {
+        if (!Options.RedactLogEventProperties || patterns.Patterns.Length == 0)
+        {
+            return WriteOutputs(cfg, configSinks, ownsConfigSinks);
+        }
+
+        var outputs = WriteOutputs(new LoggerConfiguration().MinimumLevel.Verbose(), configSinks, ownsConfigSinks).CreateLogger();
+        return cfg.WriteTo.Sink(new ExceptionTextRedactionSink(outputs, patterns));
+    }
+
+    private LoggerConfiguration WriteOutputs(LoggerConfiguration cfg, ILogger?[] configSinks, bool ownsConfigSinks)
     {
         OutputSinks.WriteTo(cfg, Options, builder.Environment.ContentRootPath, logFilePath);
         foreach (var sinks in configSinks.OfType<ILogger>())
