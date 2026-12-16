@@ -183,7 +183,7 @@ internal static class StartupReport
             : string.Join(", ", controller.RootCutoffs.Select(c => $"{c.Cutoff.Prefix} {c.Cutoff.Level}"));
 
     private static string SensitiveQueryParametersText(StepUpSettings settings)
-        => settings.SensitiveQueryParameters.Count == 0 ? "none" : string.Join(", ", settings.SensitiveQueryParameters);
+        => settings.SensitiveQueryParameters.Count == 0 ? "none" : string.Join(", ", settings.SensitiveQueryParameters.Order(StringComparer.OrdinalIgnoreCase));
 
     private static string RequestSummaryText(StepUpLoggingOptions opts)
         => (opts.AlwaysLogRequestSummary, opts.AlwaysLogOutboundRequestSummary) switch

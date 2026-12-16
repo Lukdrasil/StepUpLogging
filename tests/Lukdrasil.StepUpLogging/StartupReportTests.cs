@@ -384,7 +384,7 @@ public class StartupReportTests
 
         var summary = Assert.Single(run.WithTemplate(StartupReport.SummaryTemplate));
         Assert.Contains(
-            "; sensitive query parameters password, passwd, pwd, secret, client_secret, token, access_token, refresh_token, id_token, api_key, apikey, code, sig, signature, X-Amz-Signature, X-Amz-Credential, X-Amz-Security-Token; ",
+            "; sensitive query parameters access_token, apikey, api_key, client_secret, code, id_token, passwd, password, pwd, refresh_token, secret, sig, signature, token, X-Amz-Credential, X-Amz-Security-Token, X-Amz-Signature; ",
             summary.RenderMessage(), StringComparison.Ordinal);
     }
 
@@ -394,7 +394,7 @@ public class StartupReportTests
         using var run = Start(("SensitiveQueryParameters:0", "password"), ("AdditionalSensitiveQueryParameters:0", "otp"));
 
         var summary = Assert.Single(run.WithTemplate(StartupReport.SummaryTemplate));
-        Assert.Contains("; sensitive query parameters password, otp; ", summary.RenderMessage(), StringComparison.Ordinal);
+        Assert.Contains("; sensitive query parameters otp, password; ", summary.RenderMessage(), StringComparison.Ordinal);
     }
 
     [Fact]

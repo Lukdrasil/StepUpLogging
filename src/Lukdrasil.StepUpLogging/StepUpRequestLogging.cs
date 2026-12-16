@@ -180,8 +180,9 @@ internal sealed class StepUpRequestLogging(StepUpSettings settings, StepUpLoggin
         CarrySummaryIfFailed(diagnosticContext, context);
 
         var path = ExcludedPaths.NormalizedPath(request);
-        var redactedPath = redactions.Redact(patterns, path, "path");
-        diagnosticContext.Set(LogProperties.QueryString, redactions.RedactQuery(settings, patterns, request.QueryString.Value ?? string.Empty));
+        var redactedPath = redactions.Noted(path, patterns.Redact(path), "path");
+        var query = request.QueryString.Value ?? string.Empty;
+        diagnosticContext.Set(LogProperties.QueryString, redactions.Noted(query, RequestQueryRedaction.Redact(query, settings.SensitiveQueryParameters, patterns), "query_string"));
         if (request.RouteValues.Count > 0)
         {
             diagnosticContext.Set(LogProperties.RouteParameters, RequestPathRedaction.RedactRouteValues(request.RouteValues, path, redactedPath, patterns, redactions.Note));
@@ -333,23 +334,12 @@ internal sealed class StepUpRequestLogging(StepUpSettings settings, StepUpLoggin
         private readonly List<string> _targets = [];
         private Activity? _activity;
 
-        internal string Redact(CompiledRedactionPatterns patterns, string value, string target)
+        /// <summary>Returns <paramref name="redacted"/>, noting <paramref name="target"/> when it differs from <paramref name="value"/>.</summary>
+        internal string Noted(string value, string redacted, string target)
         {
-            var redacted = patterns.Redact(value);
             if (!string.Equals(redacted, value, StringComparison.Ordinal))
             {
                 Note(target);
-            }
-
-            return redacted;
-        }
-
-        internal string RedactQuery(StepUpSettings settings, CompiledRedactionPatterns patterns, string query)
-        {
-            var redacted = RequestQueryRedaction.Redact(query, settings.SensitiveQueryParameters, patterns);
-            if (!string.Equals(redacted, query, StringComparison.Ordinal))
-            {
-                Note("query_string");
             }
 
             return redacted;

@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using Serilog.Events;
 
 namespace Lukdrasil.StepUpLogging;
@@ -59,9 +60,9 @@ internal sealed class StepUpSettings
         _sensitiveHeaders = SensitiveHeadersUnder(_clientIpLogging, options.AdditionalSensitiveHeaders);
         _clientErrorSensitiveHeaders = SensitiveHeadersUnder(_clientErrorIpLogging, options.AdditionalSensitiveHeaders);
         VisibleOutboundHeaders = new HashSet<string>(options.VisibleOutboundHeaders ?? [], StringComparer.OrdinalIgnoreCase);
-        SensitiveQueryParameters = new HashSet<string>(
-            [.. options.SensitiveQueryParameters ?? BuiltInSensitiveQueryParameters, .. options.AdditionalSensitiveQueryParameters ?? []],
-            StringComparer.OrdinalIgnoreCase);
+        SensitiveQueryParameters = FrozenSet.Create(
+            StringComparer.OrdinalIgnoreCase,
+            [.. options.SensitiveQueryParameters ?? BuiltInSensitiveQueryParameters, .. options.AdditionalSensitiveQueryParameters ?? []]);
         ActivityInstrumentation = options.EnableActivityInstrumentation;
         TrustForwardedHeaders = options.TrustForwardedHeaders;
         ClientIpAudit = options.ClientIpAudit;
@@ -134,7 +135,7 @@ internal sealed class StepUpSettings
     /// The sensitive query parameters: <see cref="StepUpLoggingOptions.SensitiveQueryParameters"/>, else the built-in
     /// list, plus <see cref="StepUpLoggingOptions.AdditionalSensitiveQueryParameters"/>, compared ignoring case.
     /// </summary>
-    internal HashSet<string> SensitiveQueryParameters { get; }
+    internal FrozenSet<string> SensitiveQueryParameters { get; }
 
     /// <summary>
     /// The client IP mode of the logs for a request answered with <paramref name="status"/>: on a client error

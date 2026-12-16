@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Security.Claims;
 using System.Security.Principal;
 using Microsoft.AspNetCore.Http;
@@ -15,7 +16,7 @@ internal static class InboundRequestSummary
     private static readonly HashSet<string> SetByCompletion = [LogProperties.ClientIp, LogProperties.RemoteIp, LogProperties.RemotePort, LogProperties.Jti, LogProperties.Sid, LogProperties.QueryString, LogProperties.RouteParameters];
 
     /// <summary>The summary of the request in <paramref name="context"/>.</summary>
-    internal static RequestSummary From(HttpContext context, string path, int statusCode, double elapsedMs, RequestSummaryDetail detail, bool trustForwardedHeaders, ClientIpMode clientIpMode, HashSet<string> sensitiveQueryParameters, CompiledRedactionPatterns patterns)
+    internal static RequestSummary From(HttpContext context, string path, int statusCode, double elapsedMs, RequestSummaryDetail detail, bool trustForwardedHeaders, ClientIpMode clientIpMode, FrozenSet<string> sensitiveQueryParameters, CompiledRedactionPatterns patterns)
     {
         var redactedPath = patterns.Redact(path);
         var (clientIp, forwardedFor) = RequestClient.Addresses(context, trustForwardedHeaders, clientIpMode, patterns);
@@ -52,7 +53,7 @@ internal static class InboundRequestSummary
     private static void AddSharedFull(RequestSummary summary, string? queryString, IReadOnlyDictionary<string, object?>? routeParameters, string? forwardedFor)
         => summary.With(LogProperties.QueryString, queryString).With(LogProperties.RouteParameters, routeParameters).With("ForwardedFor", forwardedFor);
 
-    private static void AddFull(RequestSummary summary, HttpContext context, string path, string redactedPath, string? forwardedFor, HashSet<string> sensitiveQueryParameters, CompiledRedactionPatterns patterns)
+    private static void AddFull(RequestSummary summary, HttpContext context, string path, string redactedPath, string? forwardedFor, FrozenSet<string> sensitiveQueryParameters, CompiledRedactionPatterns patterns)
     {
         var request = context.Request;
         summary
@@ -63,7 +64,7 @@ internal static class InboundRequestSummary
             .With("ResponseContentLength", context.Response.ContentLength);
         AddIdentity(summary, context.User?.Identity);
         summary.With("EndpointName", context.GetEndpoint()?.DisplayName);
-        AddSharedFull(summary, RequestQueryRedaction.Redact(request.QueryString.Value ?? string.Empty, sensitiveQueryParameters, patterns), RouteParametersOf(context, path, redactedPath, patterns), forwardedFor);
+        AddSharedFull(summary, RequestQueryRedaction.Redact(request.QueryString.Value, sensitiveQueryParameters, patterns), RouteParametersOf(context, path, redactedPath, patterns), forwardedFor);
     }
 
     private static void AddIdentity(RequestSummary summary, IIdentity? identity)
