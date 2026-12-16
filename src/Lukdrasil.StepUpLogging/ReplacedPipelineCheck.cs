@@ -18,20 +18,17 @@ internal sealed class ReplacedPipelineCheck(IServiceProvider services) : IHosted
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-    /// <summary>Returns the controller, or throws when the StepUp pipeline was not built.</summary>
-    internal static StepUpLoggingController ThrowIfReplaced(IServiceProvider services)
+    /// <summary>Throws when the StepUp pipeline was not built.</summary>
+    internal static void ThrowIfReplaced(IServiceProvider services)
     {
         // Resolving the logger factory builds the logger; only the StepUp pipeline attaches the controller's bypass logger.
         services.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>();
-        var controller = services.GetRequiredService<StepUpLoggingController>();
-        if (!controller.HasBypassLogger)
+        if (!services.GetRequiredService<StepUpLoggingController>().HasBypassLogger)
         {
             throw new InvalidOperationException(
                 "The StepUp logging pipeline was not built. Another AddSerilog or UseSerilog registered after " +
                 "AddStepUpLogging replaced the logging pipeline, so no StepUp output, step-up or startup report runs. " +
                 "Remove that registration, or call AddStepUpLogging last.");
         }
-
-        return controller;
     }
 }

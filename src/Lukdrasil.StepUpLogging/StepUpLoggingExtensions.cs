@@ -253,9 +253,9 @@ public static class StepUpLoggingExtensions
     public static IApplicationBuilder UseStepUpRequestLogging(this IApplicationBuilder app)
     {
         var services = app.ApplicationServices;
-        var controller = ReplacedPipelineCheck.ThrowIfReplaced(services);
+        ReplacedPipelineCheck.ThrowIfReplaced(services);
 
-        new StepUpRequestLogging(services.GetRequiredService<StepUpSettings>(), controller, services.GetRequiredService<CompiledRedactionPatterns>(), services.GetService<EnrichmentGate>())
+        new StepUpRequestLogging(services.GetRequiredService<StepUpSettings>(), services.GetRequiredService<StepUpLoggingController>(), services.GetRequiredService<CompiledRedactionPatterns>(), services.GetService<EnrichmentGate>())
             .UseIn(app, services.GetService<Serilog.ILogger>());
         return app;
     }
