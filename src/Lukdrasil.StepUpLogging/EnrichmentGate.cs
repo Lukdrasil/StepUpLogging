@@ -33,6 +33,9 @@ internal sealed class EnrichmentGate(LoggingLevelSwitch levelSwitch, LogEventLev
         return true;
     }
 
+    /// <summary>Whether an event of <paramref name="level"/> that carries no marker is below the floor, so no sink can use it.</summary>
+    internal bool Drops(LogEventLevel level) => level < Floor();
+
     private bool Accepts(LogEvent logEvent)
         => logEvent.Level >= Floor()
            || LogProperties.HasFlag(logEvent, LogProperties.IsImmediate)
