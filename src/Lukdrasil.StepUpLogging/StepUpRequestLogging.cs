@@ -33,7 +33,6 @@ internal sealed class StepUpRequestLogging(StepUpSettings settings, StepUpLoggin
     private static HttpContext? _dropped;
 
     private readonly RequestSummaryWriter _summaries = new(settings, patterns, controller);
-    private readonly bool _completionAlwaysExported = settings.Categories.AlwaysExports(CompletionReceipt.SourceContext);
 
     /// <summary>Adds the request logging middleware to <paramref name="app"/>; completion events go to <paramref name="logger"/>.</summary>
     internal void UseIn(IApplicationBuilder app, ILogger? logger)
@@ -146,7 +145,7 @@ internal sealed class StepUpRequestLogging(StepUpSettings settings, StepUpLoggin
     /// dropped here, so a failed request's event keeps its summary fields (ADR 0043).
     /// </summary>
     private bool Drops(LogEventLevel level)
-        => level < LogEventLevel.Warning && gate is not null && !_completionAlwaysExported && gate.Drops(level);
+        => level < LogEventLevel.Warning && gate is not null && gate.Drops(level, CompletionReceipt.SourceContext);
 
     /// <summary>The status of the request: an unhandled exception is answered with 500, which is not on the response while it propagates.</summary>
     private static int StatusOf(HttpContext context)

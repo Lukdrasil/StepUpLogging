@@ -168,7 +168,7 @@ namespace Lukdrasil.StepUpLogging.Tests
             Assert.False(summary.Properties.ContainsKey("Jti"));
         }
 
-        private static async Task SendHealthProbe(Dictionary<string, string?> settings, Action<IServiceProvider, LoggerConfiguration>? configure = null)
+        private static async Task SendHealthProbe(Dictionary<string, string?> settings, Action<IServiceProvider, LoggerConfiguration>? configure = null, bool registerWithoutHookFirst = false)
         {
             var builder = WebApplication.CreateBuilder();
             builder.WebHost.UseTestServer();
@@ -180,6 +180,11 @@ namespace Lukdrasil.StepUpLogging.Tests
             }
             else
             {
+                if (registerWithoutHookFirst)
+                {
+                    builder.AddStepUpLogging();
+                }
+
                 builder.AddStepUpLogging(configure);
             }
 
@@ -255,6 +260,16 @@ namespace Lukdrasil.StepUpLogging.Tests
             var capture = new CaptureSink();
 
             await SendHealthProbe([], (_, lc) => lc.WriteTo.Sink(capture));
+
+            AssertCarriesRequestFields(capture.Events);
+        }
+
+        [Fact]
+        public async Task ExcludedPathRequest_SeenByAConsumerRootSinkAddedByASecondCall_CarriesItsFields()
+        {
+            var capture = new CaptureSink();
+
+            await SendHealthProbe([], (_, lc) => lc.WriteTo.Sink(capture), registerWithoutHookFirst: true);
 
             AssertCarriesRequestFields(capture.Events);
         }

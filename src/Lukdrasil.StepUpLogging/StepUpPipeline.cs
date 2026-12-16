@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Serilog;
 using Serilog.Configuration;
@@ -46,7 +47,7 @@ internal sealed class StepUpPipeline(IHostApplicationBuilder builder, StepUpSett
 
         SerilogConfigurationAssemblies.ReadSerilogSection(lc, rootConfig).MinimumLevel.Verbose();
 
-        var needsEnrichment = EnrichmentGate.For(controller.LevelSwitch, settings.StepUpLevel, configure);
+        Func<LogEvent, bool> needsEnrichment = services.GetRequiredService<EnrichmentGate>().Needs;
         ApplyRootEnrichers(lc, needsEnrichment);
 
         var auditSinks = CreateAuditSinkLogger(builder.Configuration);

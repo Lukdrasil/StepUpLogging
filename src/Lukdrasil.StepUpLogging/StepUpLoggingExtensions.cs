@@ -198,12 +198,13 @@ public static class StepUpLoggingExtensions
             return new StepUpLoggingController(settings, null, sp.GetService<TimeProvider>() ?? TimeProvider.System,
                 configure is null ? settings.Categories.RootCutoffs(StepUpPipeline.SerilogOverrideKeys(builder.Configuration)) : []);
         });
-        if (configure is null)
+        // The pipeline and the request middleware resolve this one gate. A later AddStepUpLogging call replaces it
+        // together with the AddSerilog callback below, so both always follow the same call's configure hook.
+        builder.Services.AddSingleton(sp =>
         {
-            // With the configure hook a consumer root sink sees every event, so no completion event may skip enrichment.
-            builder.Services.AddSingleton(sp => new EnrichmentGate(
-                sp.GetRequiredService<StepUpLoggingController>().LevelSwitch, sp.GetRequiredService<StepUpSettings>().StepUpLevel));
-        }
+            var settings = sp.GetRequiredService<StepUpSettings>();
+            return EnrichmentGate.For(sp.GetRequiredService<StepUpLoggingController>().LevelSwitch, settings.StepUpLevel, settings.Categories, configure);
+        });
 
         builder.Services.AddSerilog((services, lc) =>
             new StepUpPipeline(builder, services.GetRequiredService<StepUpSettings>(), services.GetRequiredService<CompiledRedactionPatterns>(), logFilePath)
