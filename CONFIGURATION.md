@@ -150,8 +150,11 @@ What `Recommended` does: these categories export only at `Warning` and above, ev
 | `Microsoft.EntityFrameworkCore.Infrastructure` | no |
 | `Npgsql.Command` | no |
 | `Yarp.ReverseProxy.Forwarder` | yes |
+| `Microsoft.Extensions.Diagnostics.HealthChecks` | yes, no floor |
 
 CORS and the YARP forwarder stay in the buffer because they often explain a failure.
+
+Health checks get no floor, so they export and stay in the buffer like your own code, but their `Error` and `Fatal` events never start a step-up, as if the prefix were in `NeverTriggerCategories`. .NET logs every `Unhealthy` result at `Error` on every probe, so one failing check would otherwise keep the service stepped up. A `CategoryFloors` entry for the prefix sets a floor and leaves this rule in place; only `None` removes it. Health checks get no root cutoff.
 
 Each prefix that is not kept in the buffer also gets a **root cutoff** (ADR 0049): below `Warning` the root logger drops its events before they are built, because nothing could export, hold or trigger on them. So `ILogger.IsEnabled` below `Warning` is `false` for those categories, and they cost almost nothing. A root cutoff is never stricter than the category options:
 

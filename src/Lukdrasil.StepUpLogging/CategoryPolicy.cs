@@ -50,7 +50,7 @@ internal sealed class CategoryPolicy
         _frameworkDefaults = [.. frameworkDefaults.OrderByDescending(r => r.Prefix.Length)];
         _diagnosticExempt = StepUpSettings.NonBlank(options.DiagnosticExemptCategories);
         _bufferExcluded = options.EnablePreErrorBuffering ? StepUpSettings.NonBlank(options.PreErrorBufferExcludeCategories) : [];
-        _neverTrigger = StepUpSettings.NonBlank(options.NeverTriggerCategories);
+        _neverTrigger = [.. StepUpSettings.NonBlank(options.NeverTriggerCategories), .. frameworkDefaults.Where(r => !r.Triggers).Select(r => r.Prefix)];
         _alwaysExport = StepUpSettings.NonBlank(options.AlwaysExportCategories);
         _hasExportRules = _neverStepUp.Length > 0 || _floors.Length > 0 || _frameworkDefaults.Length > 0 || _bufferExcluded.Length > 0;
         _rootCutoffs = CutoffsFor(frameworkDefaults, [.. _floors.Select(f => f.Key).Concat(_alwaysExport).Distinct(StringComparer.Ordinal)]);
@@ -91,7 +91,10 @@ internal sealed class CategoryPolicy
         return new(minimum, keptOut);
     }
 
-    /// <summary>Whether an Error or Fatal event from this source must not raise the level (<c>NeverTriggerCategories</c>).</summary>
+    /// <summary>
+    /// Whether an Error or Fatal event from this source must not raise the level: <c>NeverTriggerCategories</c>, or a
+    /// framework default that does not trigger (ADR 0029). A <c>CategoryFloors</c> entry does not change it.
+    /// </summary>
     internal bool NeverTriggers(LogEvent logEvent) => CategoryPrefix.MatchesAny(logEvent, _neverTrigger);
 
     /// <summary>Whether this source exports at any level through the immediate route (<c>AlwaysExportCategories</c>).</summary>

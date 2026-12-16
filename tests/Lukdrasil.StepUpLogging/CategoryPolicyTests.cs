@@ -10,6 +10,7 @@ public class CategoryPolicyTests
 {
     private const string Routing = "Microsoft.AspNetCore.Routing";
     private const string Cors = "Microsoft.AspNetCore.Cors";
+    private const string HealthChecks = "Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService";
 
     private static CategoryPolicy Policy(Action<StepUpLoggingOptions>? configure = null)
     {
@@ -309,6 +310,62 @@ public class CategoryPolicyTests
         Assert.False(policy.NeverTriggers(Event("PollyX")));
         Assert.False(policy.NeverTriggers(Event(".Rooted")));
         Assert.False(policy.NeverTriggers(Event(null)));
+    }
+
+    [Fact]
+    public void NeverTriggers_HealthCheckSource_UnderRecommended_OnlyThatPrefix()
+    {
+        var policy = Policy(o => o.FrameworkCategoryDefaults = FrameworkCategoryPreset.Recommended);
+
+        Assert.True(policy.NeverTriggers(Event(HealthChecks, LogEventLevel.Error)));
+        Assert.True(policy.NeverTriggers(Event("Microsoft.Extensions.Diagnostics.HealthChecks", LogEventLevel.Error)));
+        Assert.False(policy.NeverTriggers(Event("Microsoft.Extensions.Diagnostics.HealthChecksX", LogEventLevel.Error)));
+        Assert.False(policy.NeverTriggers(Event(Routing, LogEventLevel.Error)));
+        Assert.False(policy.NeverTriggers(Event("App", LogEventLevel.Error)));
+    }
+
+    [Fact]
+    public void NeverTriggers_HealthCheckSource_TriggersUnderNoneAndAlwaysOn()
+    {
+        Assert.False(Policy().NeverTriggers(Event(HealthChecks, LogEventLevel.Error)));
+        Assert.False(Policy(o => { o.Mode = StepUpMode.AlwaysOn; o.FrameworkCategoryDefaults = FrameworkCategoryPreset.Recommended; })
+            .NeverTriggers(Event(HealthChecks, LogEventLevel.Error)));
+    }
+
+    [Fact]
+    public void NeverTriggers_ListedCategory_StillApplies_NextToTheHealthCheckDefault()
+    {
+        var policy = Policy(o =>
+        {
+            o.FrameworkCategoryDefaults = FrameworkCategoryPreset.Recommended;
+            o.NeverTriggerCategories = ["Polly"];
+        });
+
+        Assert.True(policy.NeverTriggers(Event("Polly.Retry", LogEventLevel.Error)));
+        Assert.True(policy.NeverTriggers(Event(HealthChecks, LogEventLevel.Error)));
+        Assert.False(policy.NeverTriggers(Event("App", LogEventLevel.Error)));
+    }
+
+    [Fact]
+    public void HealthCheckDefault_SetsNoFloor_AndKeepsTheSourceInTheBuffer()
+    {
+        var policy = Policy(o => o.FrameworkCategoryDefaults = FrameworkCategoryPreset.Recommended);
+
+        Assert.Equal(new CategoryVerdict(LogEventLevel.Debug, false), Verdict(policy, HealthChecks, LogEventLevel.Information, LogEventLevel.Debug));
+        Assert.Equal(new CategoryVerdict(LogEventLevel.Warning, false), Verdict(policy, HealthChecks, LogEventLevel.Information, LogEventLevel.Warning));
+    }
+
+    [Fact]
+    public void HealthCheckDefault_CategoryFloorForItsPrefix_SetsTheFloor_ButDoesNotMakeItTrigger()
+    {
+        var policy = Policy(o =>
+        {
+            o.FrameworkCategoryDefaults = FrameworkCategoryPreset.Recommended;
+            o.CategoryFloors = new(StringComparer.Ordinal) { ["Microsoft.Extensions.Diagnostics.HealthChecks"] = "Warning" };
+        });
+
+        Assert.Equal(new CategoryVerdict(LogEventLevel.Warning, false), Verdict(policy, HealthChecks, LogEventLevel.Information, LogEventLevel.Debug));
+        Assert.True(policy.NeverTriggers(Event(HealthChecks, LogEventLevel.Error)));
     }
 
     [Fact]

@@ -137,6 +137,7 @@ public enum FrameworkCategoryPreset
     /// routing, MVC, HTTP results, static files, HttpClient handlers, Polly, EF Core commands, Npgsql commands)
     /// export at <c>Warning</c> and above and are kept out of the pre-error buffer below <c>Warning</c>.
     /// CORS and the YARP forwarder export at <c>Warning</c> but stay in the buffer, since they explain a failure.
+    /// Health check results get no floor, but their <c>Error</c> and <c>Fatal</c> events never trigger a step-up.
     /// </summary>
     Recommended = 1
 }

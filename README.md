@@ -68,7 +68,7 @@ Check it after the first deployment. `outputs none` means no log leaves the proc
 | Normal export | `Warning`, `Error` and `Fatal` from every category |
 | On an `Error` or `Fatal` | Every category exports `Information` and above for 3 s, except the [framework categories](#framework-category-defaults) kept at `Warning`. Each further error restarts the 3 s, with no upper limit |
 | Events before an error | Each request's events at `Information` and above that were not exported are held in memory (100 per request, 1024 requests) and exported with the request's error; otherwise dropped |
-| Framework categories | ASP.NET Core hosting, routing, MVC, HTTP results and static files, HttpClient, Polly, EF Core commands and infrastructure, and Npgsql commands export at `Warning` and above even during a step-up, and are not flushed by an error. CORS and the YARP forwarder export at `Warning` but are flushed |
+| Framework categories | ASP.NET Core hosting, routing, MVC, HTTP results and static files, HttpClient, Polly, EF Core commands and infrastructure, and Npgsql commands export at `Warning` and above even during a step-up, and are not flushed by an error. CORS and the YARP forwarder export at `Warning` but are flushed. Health check results never start a step-up |
 | OTLP export | On when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, off otherwise |
 | Console and file output | Off |
 | Request completion event | One per request at `Information`, `Warning` for 4xx, `Error` for 5xx and unhandled exceptions; exported like any other event, so normally only from `Warning` |
@@ -1543,11 +1543,17 @@ application's events and the request summary instead of the framework's progress
 | `Microsoft.EntityFrameworkCore.Infrastructure` | `Warning` | no |
 | `Npgsql.Command` | `Warning` | no |
 | `Yarp.ReverseProxy.Forwarder` | `Warning` | yes |
+| `Microsoft.Extensions.Diagnostics.HealthChecks` | none | yes |
 
 - `Warning`, `Error` and `Fatal` events of these categories are exported as before.
+- Health checks get no floor, but their `Error` and `Fatal` events never trigger a step-up, as if the prefix
+  were in `NeverTriggerCategories`. .NET logs every `Unhealthy` result at `Error` on every probe, so one failing
+  check would otherwise keep the service stepped up. The result is still exported and still flushes its trace. A
+  `CategoryFloors` entry for the prefix sets a floor but does not make the checks trigger; only
+  `FrameworkCategoryDefaults` `None` does.
 - CORS and the YARP forwarder are still flushed on an error, because a failed CORS check or a
   forwarding error explains the failure.
-- Authentication, Authorization, Antiforgery, Kestrel, DataProtection, health checks and
+- Authentication, Authorization, Antiforgery, Kestrel, DataProtection and
   `Microsoft.Hosting.Lifetime` are not listed.
 - A `CategoryFloors` entry overrides the defaults for every category it matches, even when a default
   prefix is longer, and is flushed on an error like any floor. Add it to
@@ -1633,7 +1639,8 @@ service.
 Only the trigger is skipped. The error itself is exported, and it still flushes the held-back
 events of its trace from the pre-error buffer. Matching follows the same prefix rule as
 `NeverStepUpCategories`: the category equals the prefix, or starts with it followed by a `.`.
-Blank entries are ignored.
+Blank entries are ignored. With `FrameworkCategoryDefaults` `Recommended`, health check results
+(`Microsoft.Extensions.Diagnostics.HealthChecks`) never trigger either, without being listed here.
 
 ```json
 {
