@@ -206,8 +206,8 @@ metrics and the health check said so. Those are unchanged.
 **Why.** An operation without an audit record should not succeed unnoticed. See ADR 0046.
 
 **Migrate.** Check that each audited operation may fail here: audit before the commit or inside the transaction, and
-do not swallow the exception. Map it to a response, for example `503` with `Retry-After`; the README section "When the
-spool is full" has a handler. Background work that audits sees the exception too. An application that wrapped the sink
+do not swallow the exception. Map it to a response, for example `503` with `Retry-After`; the section "When the
+spool is full" of docs/audit-logging.md has a handler. Background work that audits sees the exception too. An application that wrapped the sink
 to throw on `AuditWriteResult.Dropped` can remove the wrapper. A sink or test double that replaces or wraps the spool's
 after `AddEncryptedSpoolAuditSink` follows `FullSpoolBehavior` too, so returning `Dropped` from it throws.
 

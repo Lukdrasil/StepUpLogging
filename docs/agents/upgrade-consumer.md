@@ -22,7 +22,8 @@ The library's documents at the target version are the single source of truth. Re
 
 - `MIGRATION.md`: one section per version with a breaking or behaviour change and what to do about it.
 - `CHANGELOG.md`: every change per version.
-- `README.md`: setup, defaults, request logging, redaction, Aspire.
+- `README.md`: setup, defaults, redaction, Aspire, and an index of the `docs/` pages.
+- `docs/request-logging.md`, `docs/category-control.md`, `docs/hosting.md`: request logging, category options, workers and command-line tools.
 - `CONFIGURATION.md`: every `SerilogStepUp` option.
 
 ## 1. Inventory
