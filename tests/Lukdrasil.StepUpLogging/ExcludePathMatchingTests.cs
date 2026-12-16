@@ -42,6 +42,21 @@ public class ExcludePathMatchingTests
         Assert.True(excluded.Contains("/API/X"));
     }
 
+    [Fact]
+    public void IsExcludedPath_ExactMissAndPrefixHit_AllocateNothing()
+    {
+        var excluded = new ExcludedPaths(["/health", "/api/*"]);
+        excluded.Contains("/other");
+        excluded.Contains("/API/X");
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        excluded.Contains("/other");
+        excluded.Contains("/API/X");
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(0, allocated);
+    }
+
     [Theory]
     [InlineData(null, "")]
     [InlineData("/", "/")]
