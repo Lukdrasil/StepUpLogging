@@ -33,3 +33,10 @@ Domain terms of `Lukdrasil.StepUpLogging`.
 - **client error request**: an inbound request answered with a status from 400 to 499. Its caller's identity is
   logged as `ClientIpLoggingOnClientError` says, never less than `ClientIpLogging`. A 4xx is a suspicion, not proof
   of an attack. Avoid: attack, suspicious request, failed request (ADR 0043: >= 400 or an exception).
+- **sensitive header**: (ADR 0048) a header whose value never appears in any log, inbound or outbound, whatever any
+  other setting says. Avoid: secret header, protected header.
+- **visible outbound header**: (ADR 0048) a header of an outgoing `IHttpClientFactory` call whose value its header log
+  shows, because it is listed as visible and is not a sensitive header. Avoid: allowed header, safe header, logged header.
+- **masked header value**: (ADR 0048) a header value replaced in the log by a fixed marker (`*` outbound, `[REDACTED]`
+  inbound), so the name stays and the value is gone. Avoid: hidden value, starred value; "redacted" is kept for values
+  rewritten by `RedactionRegexes`.
