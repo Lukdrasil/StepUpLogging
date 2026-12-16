@@ -9,7 +9,8 @@ namespace Lukdrasil.StepUpLogging;
 /// configuration, the root cutoffs included (ADR 0049), unless <see cref="StepUpLoggingOptions.WriteStartupSummary"/>
 /// is false, a Warning for each key under the options section that binds to nothing, for each option set to a value
 /// that has no effect and for each <c>Serilog:MinimumLevel:Override</c> entry that hides events the library would
-/// export (ADR 0047), a Warning when a level cannot raise verbosity (ADR 0007 warn-not-fail), and in Diagnostic mode a
+/// export (ADR 0047), a Warning for each <c>Serilog:WriteTo</c> Console or OpenTelemetry entry that duplicates the
+/// library's console output or OTLP log export, a Warning when a level cannot raise verbosity (ADR 0007 warn-not-fail), and in Diagnostic mode a
 /// Warning with its window.
 /// </summary>
 internal static class StartupReport
@@ -22,6 +23,8 @@ internal static class StartupReport
     internal const string UnusedOptionTemplate = "{Option:l} has no effect: {Reason:l}";
 
     internal const string SerilogOverrideTemplate = "{Key:l} is {Level:l}: the category's events below that level are dropped before the step-up, the pre-error buffer and the trigger see them. {Advice:l}";
+
+    internal const string DuplicateOutputTemplate = "{Key:l} duplicates the library's {Output:l} ({Option:l} is true): every event it receives is written twice. Remove the entry or set {Option:l} to false.";
 
     private const string UseFloorAdvice = "Use CategoryFloors instead.";
 
@@ -69,7 +72,29 @@ internal static class StartupReport
             logger.Warning(SerilogOverrideTemplate, key, level.ToString(), level > LogEventLevel.Warning ? AboveFloorAdvice : UseFloorAdvice);
         }
 
+        foreach (var (key, output, option) in DuplicateOutputs(appConfig, opts))
+        {
+            logger.Warning(DuplicateOutputTemplate, key, output, option);
+        }
+
         WriteLevelWarnings(logger, settings, controller.DiagnosticExpiresAt);
+    }
+
+    // A Serilog:WriteTo entry, by its Name or as a plain sink name, that writes where a library output already does.
+    private static IEnumerable<(string Key, string Output, string Option)> DuplicateOutputs(IConfiguration appConfig, StepUpLoggingOptions opts)
+    {
+        foreach (var entry in appConfig.GetSection(StepUpPipeline.WriteToSection).GetChildren())
+        {
+            var sink = entry["Name"] ?? entry.Value;
+            if (opts.EnableConsoleLogging && string.Equals(sink, "Console", StringComparison.OrdinalIgnoreCase))
+            {
+                yield return (entry.Path, "console output", nameof(StepUpLoggingOptions.EnableConsoleLogging));
+            }
+            else if (opts.EnableOtlpExporter && string.Equals(sink, "OpenTelemetry", StringComparison.OrdinalIgnoreCase))
+            {
+                yield return (entry.Path, "OTLP log export", nameof(StepUpLoggingOptions.EnableOtlpExporter));
+            }
+        }
     }
 
     // A StepUpLevel or DiagnosticLevel not strictly more verbose than BaseLevel (numerically >= it, since a more

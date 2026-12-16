@@ -19,6 +19,9 @@ Tags before 1.8.0 predate this file.
 
 Measurements: .NET 11, `--job short`, see docs/performance/results-net11-refresh.md, "After the 10.3.0 changes".
 
+### Added
+- The startup report writes a Warning for each `Serilog:WriteTo` entry named `Console` while `EnableConsoleLogging` is `true`, and for each entry named `OpenTelemetry` while `EnableOtlpExporter` is `true`, naming the key and the library output it duplicates: every event it receives is written twice. Nothing else changes.
+
 ### Fixed
 - `AddStepUpLogging()` called before the app's own `AddOpenTelemetry().UseOtlpExporter()` or `AddOtlpExporter()` no longer stops the host with "Multiple calls to UseOtlpExporter" or "Signal-specific AddOtlpExporter methods and the cross-cutting UseOtlpExporter method". The library no longer calls `UseOtlpExporter()`: it registers the OpenTelemetry SDK with a tracer and a meter provider and adds its OTLP exporter to each when the providers are built, unless the app registers `UseOtlpExporter()` or `AddOtlpExporter()`, in either order. Traces and metrics are exported once per signal. The library's OTel SDK log exporter is gone; logs still go through the Serilog OTLP sink.
 - An app's own `UseSerilogRequestLogging(...)` or `services.Configure<RequestLoggingOptions>(...)` no longer changes the completion event of `UseStepUpRequestLogging()`. Serilog.AspNetCore configures the one `IOptions<RequestLoggingOptions>` instance and hands it to every request logging middleware, so the last configuration replaced the library's redacting enricher, level and message template, and the completion event carried the app's unredacted fields instead. The library's middleware now runs on options of its own. A kept `UseSerilogRequestLogging` still writes its own second completion event, unredacted; see MIGRATION.md.

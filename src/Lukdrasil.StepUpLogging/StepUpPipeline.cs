@@ -23,7 +23,7 @@ namespace Lukdrasil.StepUpLogging;
 /// </remarks>
 internal sealed class StepUpPipeline(IHostApplicationBuilder builder, StepUpSettings settings, CompiledRedactionPatterns patterns, string? logFilePath)
 {
-    private const string WriteToSection = "Serilog:WriteTo";
+    internal const string WriteToSection = "Serilog:WriteTo";
     private const string AuditToSection = "Serilog:AuditTo";
     private const string UsingSection = "Serilog:Using";
     internal const string LevelSwitchesSection = "Serilog:LevelSwitches";

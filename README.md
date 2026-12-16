@@ -266,6 +266,9 @@ When the logger is built, the library writes through its own output, whatever th
   [Where options are set](#where-options-are-set).
 - A `Warning` for each visible outbound header that is also a sensitive header, because it stays masked. See
   [Outbound header values](#outbound-header-values).
+- A `Warning` for each `Serilog:WriteTo` entry named `Console` while `EnableConsoleLogging` is `true`, or named
+  `OpenTelemetry` while `EnableOtlpExporter` is `true`, because the library already writes there and every event
+  would be written twice. Remove the entry.
 
 An invalid value stops the host at startup with an `OptionsValidationException` that names each failing key and
 the value it got, for example

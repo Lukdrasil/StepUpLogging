@@ -220,6 +220,34 @@ public class StartupReportTests
         Assert.Empty(run.WithTemplate(StartupReport.SerilogOverrideTemplate));
     }
 
+    [Theory]
+    [InlineData("WriteTo:1:Name", "Console")]
+    [InlineData("WriteTo:1", "console")]
+    public void ConsoleWriteTo_WithTheConsoleOn_IsWarnedAsADuplicate(string key, string name)
+    {
+        using var run = StartWithSerilog([("EnableConsoleLogging", "true")], (key, name));
+
+        var warning = Assert.Single(run.WithTemplate(StartupReport.DuplicateOutputTemplate));
+        Assert.Equal("Serilog:WriteTo:1 duplicates the library's console output (EnableConsoleLogging is true): every event it receives is written twice. Remove the entry or set EnableConsoleLogging to false.", warning.RenderMessage());
+    }
+
+    [Fact]
+    public void OpenTelemetryWriteTo_WithOtlpExportOn_IsWarnedAsADuplicate()
+    {
+        using var run = StartWithSerilog([("EnableOtlpExporter", "true")], ("WriteTo:Otlp:Name", "OpenTelemetry"), ("WriteTo:Otlp:Args:endpoint", "http://127.0.0.1:1"));
+
+        var warning = Assert.Single(run.WithTemplate(StartupReport.DuplicateOutputTemplate));
+        Assert.StartsWith("Serilog:WriteTo:Otlp duplicates the library's OTLP log export (EnableOtlpExporter is true)", warning.RenderMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ConsoleAndOpenTelemetryWriteTo_WithBothLibraryOutputsOff_AreNotWarned()
+    {
+        using var run = StartWithSerilog([("EnableConsoleLogging", "false")], ("WriteTo:1:Name", "Console"), ("WriteTo:2:Name", "OpenTelemetry"), ("WriteTo:2:Args:endpoint", "http://127.0.0.1:1"));
+
+        Assert.Empty(run.WithTemplate(StartupReport.DuplicateOutputTemplate));
+    }
+
     [Fact]
     public void Summary_NamesTheConsoleAndTheLogFileAsOutputs()
     {
