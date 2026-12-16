@@ -56,6 +56,13 @@ the app's unredacted `Authorization`, query string, headers or body and lose the
 Move what its `EnrichDiagnosticContext` added to `IDiagnosticContext.Set` calls in your endpoints or middleware, which
 the library's completion event carries.
 
+## Remove a bootstrap logger that writes to stdout
+
+A `Log.Logger = new LoggerConfiguration().WriteTo.Console().CreateBootstrapLogger()` kept from a plain Serilog setup
+writes plain text lines, such as "Starting web host", before the host is built. With `EnableConsoleLogging` and
+`ConsoleFormat` `Json` they land in the JSON stdout and break a collector that parses every line. Remove the bootstrap
+logger, or write it somewhere other than stdout, such as stderr or a file.
+
 # Migrating to v10.2.0
 
 ## Factory clients log the values of visible outbound headers
