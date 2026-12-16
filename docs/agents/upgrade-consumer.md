@@ -1,0 +1,156 @@
+# Upgrade Lukdrasil.StepUpLogging in a consuming repository
+
+Paste this prompt into an agent that runs in a repository consuming the NuGet package `Lukdrasil.StepUpLogging`. It
+upgrades the package, or adds it to an app that already logs through Serilog or `Microsoft.Extensions.Logging`, and
+then proves the **single writer** rule:
+
+> Every log record leaves the process exactly once, written by the StepUp pipeline, with no secret in it.
+
+Fill in the target version, or let the agent take the latest stable version from nuget.org.
+
+---
+
+You are upgrading `Lukdrasil.StepUpLogging` in this repository to version `<TARGET>` (latest stable on nuget.org if
+not given). Work through the steps in order. Each step ends on its completion criterion; do not start the next step
+before it holds. Report at the end in the format of step 7.
+
+## Sources
+
+The library's documents at the target version are the single source of truth. Read them from the tag
+`v<TARGET>` of https://github.com/Lukdrasil/StepUpLogging (raw files under
+`https://raw.githubusercontent.com/Lukdrasil/StepUpLogging/v<TARGET>/`):
+
+- `MIGRATION.md`: one section per version with a breaking or behaviour change and what to do about it.
+- `CHANGELOG.md`: every change per version.
+- `README.md`: setup, defaults, request logging, redaction, Aspire.
+- `CONFIGURATION.md`: every `SerilogStepUp` option.
+
+## 1. Inventory
+
+Find every project that references the package or logs, and record for each:
+
+- the current package version (`PackageReference`, `Directory.Packages.props`, central package management);
+- every logging registration: `AddStepUpLogging`, `UseSerilog`, `AddSerilog`, `Log.Logger =`,
+  `CreateBootstrapLogger`, `CreateLogger`, `UseSerilogRequestLogging`, `Configure<RequestLoggingOptions>`,
+  `builder.Logging.Add*` (`AddConsole`, `AddJsonConsole`, `AddDebug`, `AddEventLog`, `AddOpenTelemetry`, `AddApplicationInsights`,
+  any third-party provider), `ClearProviders`, `AddHttpLogging`/`UseHttpLogging`, `AddW3CLogging`;
+- the OpenTelemetry registration: `AddOpenTelemetry`, `UseOtlpExporter`, `AddOtlpExporter`, and whether it sits in
+  a shared `ServiceDefaults` project (Aspire);
+- the configuration: the `Serilog` and `SerilogStepUp` sections and the `Logging` section in every
+  `appsettings*.json`, environment-specific files, Helm values, Compose files, Kubernetes manifests and launch
+  profiles, and the `OTEL_*` and `SerilogStepUp__*` / `Serilog__*` environment variables;
+- every place that logs request data or secrets itself: `EnrichDiagnosticContext`, `LogContext.PushProperty`,
+  `BeginScope`, `{@...}` destructuring of requests, headers, tokens or bodies, exception messages built from input.
+
+**Done when** every project, registration, config file and environment variable above is listed with its path and
+line.
+
+## 2. Plan the version path
+
+Read the `MIGRATION.md` sections for every version after the current one up to `<TARGET>`, oldest first. List every
+item that applies to this repository, with the file it touches. An item applies when the repository uses the API,
+option, default or behaviour it names. A major version that changes the target framework (`net10.0`, `net11.0`)
+decides whether the upgrade is possible at all: stop and report if the projects cannot move.
+
+**Done when** every `MIGRATION.md` section in the range is listed as applied, not applicable (with the reason), or
+blocking.
+
+## 3. Upgrade and apply the migration items
+
+Update the package reference (and the central version, if used), then apply each item from step 2. Build with
+warnings as errors if the repository does, and run its tests.
+
+**Done when** the solution builds and its existing tests pass.
+
+## 4. Make StepUp the only writer
+
+`AddStepUpLogging` replaces the host's `ILoggerFactory` with its Serilog pipeline and writes to no
+`Microsoft.Extensions.Logging` provider. Everything else that writes logs must go. Apply each rule to every host
+(web apps, workers, tools, test hosts):
+
+1. **One Serilog registration.** Remove `UseSerilog(...)`, `AddSerilog(...)` and any `LoggerConfiguration` that
+   builds the host logger. `AddStepUpLogging()` is the only one. A Serilog registration made after it replaces the
+   StepUp pipeline completely.
+2. **One request middleware.** Remove `UseSerilogRequestLogging(...)` and `Configure<RequestLoggingOptions>`. Call
+   `UseStepUpRequestLogging()` once, right after `builder.Build()`, before `UseStaticFiles`, `UseRouting` and
+   authentication. A kept Serilog request middleware writes a second completion event per request, and its
+   `EnrichDiagnosticContext` writes whatever it collects (headers, query, body) unredacted. Move any field you
+   still need to the StepUp options (`CaptureRequestBody`, `RequestSummaryDetail`, `AdditionalVisibleOutboundHeaders`
+   and the other request options in `CONFIGURATION.md`), never to a custom enricher.
+3. **No bootstrap or static logger on an output.** Remove `CreateBootstrapLogger()` and `Log.Logger = ...` that write
+   to the console or a file; they write before the host exists, outside the pipeline, in their own format. If static
+   `Log.*` calls remain, set `SerilogStepUp:SetStaticLogger` to `true` so they go through the pipeline.
+4. **Outputs from the options, once.** The library owns the OTLP, console and file outputs: OTLP from
+   `OTEL_EXPORTER_OTLP_ENDPOINT`, console from `SerilogStepUp:EnableConsoleLogging`, file from the `logFilePath`
+   argument of `AddStepUpLogging`. Remove a
+   `Serilog:WriteTo` (or `WriteTo.*` in code) entry that duplicates one of them: a `Console` sink next to
+   `EnableConsoleLogging`, an `OpenTelemetry` sink next to the OTLP export, a `File` sink on the library's file path.
+   Keep a `Serilog:WriteTo` sink only for a destination the library does not cover; it sits behind the step-up level.
+5. **No other provider and no other HTTP logger.** Remove `builder.Logging.AddConsole/AddOpenTelemetry/...` and
+   `AddHttpLogging`/`UseHttpLogging`/`AddW3CLogging`. In an Aspire `ServiceDefaults`, delete the
+   `builder.Logging.AddOpenTelemetry(...)` block, keep `ConfigureOpenTelemetry()` for traces and metrics, and call
+   `AddStepUpLogging()` after it.
+6. **Level settings in one place.** Move levels from `Serilog:MinimumLevel` and `Logging:LogLevel` to the StepUp
+   options (`BaseLevel`, `StepUpLevel`, `CategoryFloors`, `NeverStepUpCategories`). Keep a
+   `Serilog:MinimumLevel:Override` only to silence a source completely, and read the startup report Warning about
+   it.
+7. **Redaction for what the app logs itself.** Add a `RedactionRegexes` pattern for every secret format the inventory
+   found (tokens, keys, card numbers, personal identifiers), and set `RedactLogEventProperties: true` when
+   application code logs such values as properties. The library redacts the request path, query, headers, route
+   values and body by default, and only string properties with the flag on. It never redacts message template text,
+   exception messages, or values inside destructured objects, sequences and dictionaries. Rewrite each such call
+   site: log an identifier instead of the secret, and keep secrets out of exception messages.
+
+**Done when** a search for each API named in rules 1 to 5 finds only `AddStepUpLogging` and `UseStepUpRequestLogging`,
+or a kept `Serilog:WriteTo` sink with a stated reason, and every secret-logging call site from step 1 is rewritten or
+covered by a pattern.
+
+## 5. Prove the single writer rule
+
+Run every host the way it runs in production, with every output it uses turned on, and capture each one:
+
+- stdout and stderr;
+- every log file;
+- every OTLP request: point `OTEL_EXPORTER_OTLP_ENDPOINT` at a local capture endpoint (a minimal HTTP listener that
+  stores each request body; set `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf`), and decode or grep the logs, traces and
+  metrics bodies;
+- any other destination a kept `Serilog:WriteTo` sink writes to.
+
+Seed **canaries**: unique fake secrets (for example `CANARY-TOKEN-7f3a`, `CANARY-PW-91c2`, `4111111111111111`) that
+appear nowhere else. Send requests that carry them in an `Authorization` header, a `Cookie`, an `X-Api-Key`, the query
+string, a JSON body, a route value, and through every app code path that logs request data. Make one request fail
+with a 500 and one with an unhandled exception, so the step-up and the pre-error buffer flush run. Make one outbound
+`HttpClient` call with an `Authorization` header. Then check, per output:
+
+1. **No secret.** No canary appears in any output, traces and metrics included. For each hit, name the output, the
+   property and the writer.
+2. **No duplicate.** Each logical event appears once per output: one completion event per request, one startup report,
+   one record per application log call. Count by message template and trace id.
+3. **One writer.** Every record comes from the StepUp pipeline: the first record is the `StepUp logging: ...` startup
+   summary, and no other writer's lines appear (plain-text bootstrap lines, MEL console formatting, a second JSON
+   shape). In OTLP, every log record has the same resource and scope as the StepUp records.
+4. **Gating holds.** Before the first error only `BaseLevel` and above is exported. After the error,
+   `StepUpLevel` and above is exported for `DurationSeconds`, plus the held events of the failing request.
+5. **Every line parses** in a JSON output.
+6. **Startup report clean.** Read the startup summary and every startup Warning: unknown keys, options with no
+   effect, overrides that hide events, duplicate outputs. Fix or justify each one.
+
+**Done when** all six checks hold for every host and every output, with the evidence (command, output file, counts)
+recorded.
+
+## 6. Keep it proven
+
+Add the cheapest lasting form of step 5 the repository supports: an integration test that starts the host with a
+capturing configuration, sends a canary request, and asserts no canary and exactly one completion event in the
+captured output. Prefer the repository's existing test host setup.
+
+**Done when** the test fails if `UseSerilogRequestLogging` is added back, and passes on the upgraded code.
+
+## 7. Report
+
+1. Versions: from, to, and the `MIGRATION.md` items applied or skipped with the reason.
+2. Changes per file.
+3. The removed writers (step 4) and any kept `Serilog:WriteTo` sink with its reason.
+4. The step 5 results per host and output: secrets, duplicates, writers, gating, parsing, startup Warnings.
+5. Anything left open: a secret the library cannot redact (message text, exception text, destructured objects) that
+   needs a code change you did not make, and anything that blocked the upgrade.
