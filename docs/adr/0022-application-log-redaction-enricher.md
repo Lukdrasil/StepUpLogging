@@ -36,6 +36,18 @@ Three facts about the existing pipeline constrain the answer:
    left untouched. Audit records written through `IAuditEventSink` are out of scope (issue #20
    non-goal) and `AuditLogger.cs:127` is not modified.
 
+   > **Amended (2026-12-16, 10.3.0 simulation remediation M4):** "scalars only" no longer holds. The
+   > sweep recurses into `StructureValue` properties, `SequenceValue` elements and `DictionaryValue`
+   > values and applies the scalar rule above to every value it reaches, so a secret in a destructured
+   > object (`{@user}`), a list, a dictionary value or the structured `ExceptionDetail` of
+   > Serilog.Exceptions is redacted. Only the branches where something changed are rebuilt: an unchanged
+   > value keeps its instance, type and structure, a rebuilt structure keeps its `TypeTag`. Dictionary
+   > keys are not redacted. The D6 exclusion set and `RedactionExemptProperties` name top-level
+   > properties only: a nested field of the same name is swept. A failing pattern still yields
+   > `[REDACTION-ERROR]` in place of the nested value (ADR 0001). The union prefilter of the scalar sweep
+   > decides per string value, so a nested value that cannot match costs one union scan. Exception text
+   > (the `Exception` itself) stays out of scope here; see D2.
+
 2. **Message template text and exception messages are out of scope, and this is a documented
    limit.** `LogInformation("token={Token}", t)` and `[LoggerMessage]` produce properties and are
    covered. Interpolated `LogInformation($"token={t}")` bakes the secret into the template's
@@ -238,4 +250,5 @@ Three facts about the existing pipeline constrain the answer:
   `[REDACTION-ERROR]` sentinel; the original value is never leaked either way, only the exact
   sentinel text is not always guaranteed verbatim.
 - Structured values remain a hole: a secret inside `{@user}` is not redacted. Recursion is
-  additive and can be added later without a breaking change.
+  additive and can be added later without a breaking change. (Closed by the D1 amendment of
+  2026-12-16.)

@@ -43,6 +43,12 @@ not built. That happens when `builder.Host.UseSerilog(...)` or `builder.Services
 `AddStepUpLogging()`: the last Serilog registration wins, so no StepUp output, step-up or startup report ran, and until
 10.3.0 nothing said so.
 
+Hosts without HTTP now fail on a replaced pipeline too. `AddStepUpLogging()` registers a hosted service that throws the
+same exception when the host starts, so a worker or command-line host built with `Host.CreateApplicationBuilder()`
+fails at `StartAsync` (or `Run`). In a web app `UseStepUpRequestLogging()` still throws first. A host that is built but
+never started, such as a tool that only resolves services from `host.Services`, runs no hosted service and is not
+checked: make sure `AddStepUpLogging()` is the last Serilog registration there yourself.
+
 **Migrate.** If the host now fails with this message, remove the other `UseSerilog` or `AddSerilog` call, or move
 `AddStepUpLogging()` after it. Sinks, enrichers and levels it set belong in the `Serilog` configuration section or the
 `configure` callback of `AddStepUpLogging`.
@@ -59,12 +65,27 @@ the app's unredacted `Authorization`, query string, headers or body and lose the
 Move what its `EnrichDiagnosticContext` added to `IDiagnosticContext.Set` calls in your endpoints or middleware, which
 the library's completion event carries.
 
+The library writes one Warning naming `UseSerilogRequestLogging` the first time such a foreign completion event reaches
+its pipeline. It cannot see one written to a static `Log.Logger` it does not own (`SetStaticLogger` false, the
+default), so search the code for `UseSerilogRequestLogging` too.
+
 ## Remove a bootstrap logger that writes to stdout
 
 A `Log.Logger = new LoggerConfiguration().WriteTo.Console().CreateBootstrapLogger()` kept from a plain Serilog setup
 writes plain text lines, such as "Starting web host", before the host is built. With `EnableConsoleLogging` and
 `ConsoleFormat` `Json` they land in the JSON stdout and break a collector that parses every line. Remove the bootstrap
 logger, or write it somewhere other than stdout, such as stderr or a file.
+
+## `RedactLogEventProperties` redacts nested values
+
+**What changed.** With `RedactLogEventProperties` on, `RedactionRegexes` also apply to the strings nested in a
+destructured object (`{@user}`), a sequence, a dictionary value and the structured `ExceptionDetail`. Until 10.2.0 only
+top-level string properties were redacted. A value with no match keeps its type and structure, and dictionary keys
+are never redacted. With the flag off nothing changes. See ADR 0022.
+
+**Migrate.** Nothing, unless a pattern is broad enough to match values you want to keep: check the exported fields of
+destructured objects and exception details for unexpected `[REDACTED]`, and narrow the pattern. A field nested under a
+`RedactionExemptProperties` name is redacted, because that list names top-level properties only.
 
 ## Sensitive query parameters are masked, `code` included
 

@@ -24,7 +24,7 @@ namespace Lukdrasil.StepUpLogging;
 internal sealed class StepUpPipeline(IHostApplicationBuilder builder, StepUpSettings settings, CompiledRedactionPatterns patterns, string? logFilePath)
 {
     internal const string WriteToSection = "Serilog:WriteTo";
-    private const string AuditToSection = "Serilog:AuditTo";
+    internal const string AuditToSection = "Serilog:AuditTo";
     private const string UsingSection = "Serilog:Using";
     internal const string LevelSwitchesSection = "Serilog:LevelSwitches";
     private const string FilterSwitchesSection = "Serilog:FilterSwitches";
@@ -66,7 +66,7 @@ internal sealed class StepUpPipeline(IHostApplicationBuilder builder, StepUpSett
 
     /// <summary>
     /// Writes the root sinks in pipeline order: the step-up gate to <paramref name="gatedOutput"/>, the pre-error
-    /// buffer, the trigger, and the two bypass routes to <paramref name="bypassLogger"/>.
+    /// buffer, the trigger, the two bypass routes to <paramref name="bypassLogger"/>, and the foreign completion warning.
     /// </summary>
     private void WriteRootSinks(LoggerConfiguration lc, StepUpLoggingController controller, ILogger gatedOutput, ILogger bypassLogger)
     {
@@ -89,6 +89,7 @@ internal sealed class StepUpPipeline(IHostApplicationBuilder builder, StepUpSett
         lc.WriteTo.Sink(new StepUpTriggerSink(controller, settings.Categories));
         lc.WriteTo.Sink(BypassSink.RequestSummaries(bypassLogger));
         lc.WriteTo.Sink(BypassSink.Immediate(bypassLogger));
+        lc.WriteTo.Sink(new ForeignCompletionWarningSink(bypassLogger));
     }
 
     /// <summary>

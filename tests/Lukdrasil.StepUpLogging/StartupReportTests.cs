@@ -250,6 +250,52 @@ public class StartupReportTests
     }
 
     [Fact]
+    public void ConsoleInsideAsyncWriteTo_WithTheConsoleOn_IsWarnedWithItsFullKey()
+    {
+        using var run = StartWithSerilog([("EnableConsoleLogging", "true")], ("WriteTo:1:Name", "Async"), ("WriteTo:1:Args:configure:0:Name", "Console"));
+
+        var warning = Assert.Single(run.WithTemplate(StartupReport.DuplicateOutputTemplate));
+        Assert.StartsWith("Serilog:WriteTo:1:Args:configure:0 duplicates the library's console output (EnableConsoleLogging is true)", warning.RenderMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OpenTelemetryNestedInTwoWrappers_WithOtlpExportOn_IsWarnedWithItsFullKey()
+    {
+        using var run = StartWithSerilog(
+            [("EnableOtlpExporter", "true")],
+            ("WriteTo:1:Name", "Async"),
+            ("WriteTo:1:Args:configure:0:Name", "Async"),
+            ("WriteTo:1:Args:configure:0:Args:configure:0:Name", "OpenTelemetry"),
+            ("WriteTo:1:Args:configure:0:Args:configure:0:Args:endpoint", "http://127.0.0.1:1"));
+
+        var warning = Assert.Single(run.WithTemplate(StartupReport.DuplicateOutputTemplate));
+        Assert.StartsWith("Serilog:WriteTo:1:Args:configure:0:Args:configure:0 duplicates the library's OTLP log export (EnableOtlpExporter is true)", warning.RenderMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ConsoleUnderAuditTo_WithTheConsoleOn_IsWarnedWithItsFullKey()
+    {
+        using var run = StartWithSerilog([("EnableConsoleLogging", "true")], ("AuditTo:0:Name", "Console"));
+
+        var warning = Assert.Single(run.WithTemplate(StartupReport.DuplicateOutputTemplate));
+        Assert.StartsWith("Serilog:AuditTo:0 duplicates the library's console output (EnableConsoleLogging is true)", warning.RenderMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NestedAndAuditToConsoleAndOpenTelemetry_WithBothLibraryOutputsOff_AreNotWarned()
+    {
+        using var run = StartWithSerilog(
+            [("EnableConsoleLogging", "false")],
+            ("WriteTo:1:Name", "Async"),
+            ("WriteTo:1:Args:configure:0:Name", "Console"),
+            ("WriteTo:1:Args:configure:1:Name", "OpenTelemetry"),
+            ("WriteTo:1:Args:configure:1:Args:endpoint", "http://127.0.0.1:1"),
+            ("AuditTo:0:Name", "Console"));
+
+        Assert.Empty(run.WithTemplate(StartupReport.DuplicateOutputTemplate));
+    }
+
+    [Fact]
     public void ConsoleAndOpenTelemetryWriteTo_WithBothLibraryOutputsOff_AreNotWarned()
     {
         using var run = StartWithSerilog([("EnableConsoleLogging", "false")], ("WriteTo:1:Name", "Console"), ("WriteTo:2:Name", "OpenTelemetry"), ("WriteTo:2:Args:endpoint", "http://127.0.0.1:1"));

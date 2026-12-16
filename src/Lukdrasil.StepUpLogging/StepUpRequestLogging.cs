@@ -167,6 +167,7 @@ internal sealed class StepUpRequestLogging(StepUpSettings settings, StepUpLoggin
 
     internal void Enrich(IDiagnosticContext diagnosticContext, HttpContext context)
     {
+        ForeignCompletionWarningSink.NoteOwnCompletion();
         if (ReferenceEquals(_dropped, context))
         {
             _dropped = null;

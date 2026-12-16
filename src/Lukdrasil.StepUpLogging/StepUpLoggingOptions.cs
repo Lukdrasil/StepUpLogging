@@ -205,8 +205,8 @@ public sealed class StepUpLoggingOptions
     /// <c>Microsoft.AspNetCore.Hosting.Diagnostics</c> events), query strings,
     /// headers, route parameters, and request bodies, and,
     /// when <see cref="RedactLogEventProperties"/> is also set, to the string-valued and URI-like
-    /// (<c>PathString</c>, <c>QueryString</c>, <c>HostString</c>, <c>Uri</c>) scalar properties of
-    /// application log events as well.
+    /// (<c>PathString</c>, <c>QueryString</c>, <c>HostString</c>, <c>Uri</c>) values of application log
+    /// event properties as well, including those nested in structures, sequences and dictionaries.
     /// </summary>
     /// <remarks>
     /// SCOPE: on its own, this covers request metadata (request path, query string, headers, route
@@ -236,10 +236,12 @@ public sealed class StepUpLoggingOptions
 
     /// <summary>
     /// When true, applies <see cref="RedactionRegexes"/> to the string-valued and URI-like
-    /// (<c>PathString</c>, <c>QueryString</c>, <c>HostString</c>, <c>Uri</c>) scalar properties of
-    /// log events on the root pipeline. A URI-like value is matched on its <c>ToString()</c> form
-    /// (for <c>Uri</c> the decoded form) and exported as the redacted string only when a pattern
-    /// matched. Default: false.
+    /// (<c>PathString</c>, <c>QueryString</c>, <c>HostString</c>, <c>Uri</c>) values of log event
+    /// properties on the root pipeline, including the values nested in a structure (<c>{@user}</c>, the
+    /// structured <c>ExceptionDetail</c>), a sequence or a dictionary. A URI-like value is matched on its
+    /// <c>ToString()</c> form (for <c>Uri</c> the decoded form) and exported as the redacted string only
+    /// when a pattern matched. A value with no match keeps its instance, type and structure; only the
+    /// branch that holds a match is rebuilt. Default: false.
     /// </summary>
     /// <remarks>
     /// Sweeps log event properties for secrets logged through <c>ILogger</c>, <c>LogImmediate*</c>,
@@ -256,7 +258,7 @@ public sealed class StepUpLoggingOptions
     /// root enrichers: it runs on an event at or above <c>min(live level switch, StepUpLevel, Error)</c>
     /// or marked <c>IsImmediate</c> or <c>IsRequestSummary</c>, and not on an event no sink will use, such as a
     /// Debug event the switch drops. It costs one regex replace per pattern per non-excluded
-    /// string-valued scalar property on every such event, which is why <see cref="RedactionRegexes"/> is best
+    /// string-valued value, nested ones included, on every such event, which is why <see cref="RedactionRegexes"/> is best
     /// kept short and each pattern narrow; when every pattern is linear-time and they share their options, one
     /// scan for the whole list replaces the per-pattern replaces on a value that matches none of them. The gate is
     /// off when the <c>configure</c> hook is set, and then the sweep runs on every event that reaches the root. A
@@ -265,13 +267,12 @@ public sealed class StepUpLoggingOptions
     ///
     /// What the sweep does NOT reach:
     /// <list type="bullet">
-    /// <item>Message template text and exception messages. An interpolated
+    /// <item>Message template text and the exception itself (its message and stack trace); the
+    /// structured <c>ExceptionDetail</c> property is a property and is swept. An interpolated
     /// <c>logger.LogInformation($"token={t}")</c> bakes the value into the template itself and
     /// produces no property, so it is logged verbatim.</item>
-    /// <item>Anything that is not a string or URI-like scalar: other non-string scalars (numbers,
-    /// GUIDs, dates) are left as they are, and values held inside a structure
-    /// (<c>{@user}</c>, including <c>{@Path}</c>), a sequence or a dictionary are not recursed
-    /// into.</item>
+    /// <item>Dictionary keys, and anything that is not a string or URI-like scalar: other non-string
+    /// scalars (numbers, GUIDs, dates) are left as they are.</item>
     /// <item>The properties the library stamps itself — <c>TraceId</c>, <c>SpanId</c>,
     /// <c>ParentSpanId</c>, <c>TraceFlags</c>, <c>TraceState</c>, <c>SourceContext</c>,
     /// <c>Application</c>, <c>Environment</c>, <c>MachineName</c>, <c>ServiceVersion</c>,
@@ -280,7 +281,8 @@ public sealed class StepUpLoggingOptions
     /// which matches on <c>SourceContext</c>. The exclusion is by property NAME: a property of
     /// your own under one of those names wins over the library's stamp and then escapes redaction
     /// with it. <see cref="RedactionExemptProperties"/> is a second hole by name: a property listed there is not
-    /// redacted on any event, whoever stamped it.</item>
+    /// redacted on any event, whoever stamped it. Both lists name top-level properties only: a field of the same
+    /// name inside a structure is swept.</item>
     /// <item>Events the library writes straight to the bypass logger — the inbound and outbound request summary, the
     /// startup warning about level ordering, and the step-up and step-down warnings — which never
     /// pass root enrichment.</item>
