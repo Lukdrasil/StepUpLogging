@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
@@ -65,11 +66,60 @@ public class ApplicationLogRedactionTests
     }
 
     [Fact]
-    public void Enrich_StructureValue_NotRecursedInto()
+    public void Enrich_NestedMatch_RebuildsOnlyTheChangedBranch()
     {
-        var patterns = new CompiledRedactionPatterns([Compile(".*")]);
-        var enricher = new RedactionEnricher(patterns);
-        var structure = new StructureValue(new[] { new LogEventProperty("Secret", new ScalarValue("hunter2")) });
+        var enricher = new RedactionEnricher(new CompiledRedactionPatterns([Compile("hunter2")]));
+        var name = new ScalarValue("ann");
+        var address = new StructureValue([new LogEventProperty("City", new ScalarValue("Brno"))], "Address");
+        var tags = new SequenceValue([new ScalarValue("plain")]);
+        var credentials = new SequenceValue([new ScalarValue("plain"), new ScalarValue("hunter2")]);
+        var user = new StructureValue(
+            [
+                new LogEventProperty("Name", name),
+                new LogEventProperty("Address", address),
+                new LogEventProperty("Tags", tags),
+                new LogEventProperty("Credentials", credentials),
+            ],
+            "User");
+        var logEvent = MakeEvent(new LogEventProperty("User", user));
+
+        enricher.Enrich(logEvent, new SimpleLogEventPropertyFactory());
+
+        var redacted = Assert.IsType<StructureValue>(logEvent.Properties["User"]);
+        Assert.Equal("User", redacted.TypeTag);
+        Assert.Same(name, redacted.Properties[0].Value);
+        Assert.Same(address, redacted.Properties[1].Value);
+        Assert.Same(tags, redacted.Properties[2].Value);
+        var rebuilt = Assert.IsType<SequenceValue>(redacted.Properties[3].Value);
+        Assert.Same(credentials.Elements[0], rebuilt.Elements[0]);
+        Assert.Equal("[REDACTED]", ((ScalarValue)rebuilt.Elements[1]).Value);
+    }
+
+    [Fact]
+    public void Enrich_DictionaryValue_RedactsValuesNotKeys()
+    {
+        var enricher = new RedactionEnricher(new CompiledRedactionPatterns([Compile("hunter2")]));
+        var untouched = new ScalarValue("text/plain");
+        var dictionary = new DictionaryValue(new[]
+        {
+            new KeyValuePair<ScalarValue, LogEventPropertyValue>(new ScalarValue("hunter2"), new ScalarValue("Bearer hunter2")),
+            new KeyValuePair<ScalarValue, LogEventPropertyValue>(new ScalarValue("Accept"), untouched),
+        });
+        var logEvent = MakeEvent(new LogEventProperty("Map", dictionary));
+
+        enricher.Enrich(logEvent, new SimpleLogEventPropertyFactory());
+
+        var redacted = Assert.IsType<DictionaryValue>(logEvent.Properties["Map"]);
+        Assert.Equal(["hunter2", "Accept"], redacted.Elements.Keys.Select(k => (string)k.Value!));
+        Assert.Equal("Bearer [REDACTED]", ((ScalarValue)redacted.Elements[new ScalarValue("hunter2")]).Value);
+        Assert.Same(untouched, redacted.Elements[new ScalarValue("Accept")]);
+    }
+
+    [Fact]
+    public void Enrich_NestedValueWithoutMatch_KeepsItsInstance()
+    {
+        var enricher = new RedactionEnricher(new CompiledRedactionPatterns([Compile("hunter2")]));
+        var structure = new StructureValue([new LogEventProperty("Tags", new SequenceValue([new ScalarValue("plain")]))]);
         var logEvent = MakeEvent(new LogEventProperty("User", structure));
 
         enricher.Enrich(logEvent, new SimpleLogEventPropertyFactory());
@@ -78,32 +128,17 @@ public class ApplicationLogRedactionTests
     }
 
     [Fact]
-    public void Enrich_SequenceValue_LeftUntouched()
+    public void Enrich_NestedValue_FailsClosedWhenPatternThrows()
     {
-        var patterns = new CompiledRedactionPatterns([Compile(".*")]);
-        var enricher = new RedactionEnricher(patterns);
-        var sequence = new SequenceValue(new LogEventPropertyValue[] { new ScalarValue("hunter2") });
-        var logEvent = MakeEvent(new LogEventProperty("Tags", sequence));
+        var pattern = new Regex("(a+)+$", RegexOptions.Compiled, TimeSpan.FromMilliseconds(1));
+        var enricher = new RedactionEnricher(new CompiledRedactionPatterns([pattern]));
+        var secret = new string('a', 40) + "!";
+        var logEvent = MakeEvent(new LogEventProperty("User", new StructureValue([new LogEventProperty("Secret", new ScalarValue(secret))])));
 
         enricher.Enrich(logEvent, new SimpleLogEventPropertyFactory());
 
-        Assert.Same(sequence, logEvent.Properties["Tags"]);
-    }
-
-    [Fact]
-    public void Enrich_DictionaryValue_LeftUntouched()
-    {
-        var patterns = new CompiledRedactionPatterns([Compile(".*")]);
-        var enricher = new RedactionEnricher(patterns);
-        var dictionary = new DictionaryValue(new[]
-        {
-            new KeyValuePair<ScalarValue, LogEventPropertyValue>(new ScalarValue("k"), new ScalarValue("hunter2")),
-        });
-        var logEvent = MakeEvent(new LogEventProperty("Map", dictionary));
-
-        enricher.Enrich(logEvent, new SimpleLogEventPropertyFactory());
-
-        Assert.Same(dictionary, logEvent.Properties["Map"]);
+        var redacted = Assert.IsType<StructureValue>(logEvent.Properties["User"]);
+        Assert.Equal(CompiledRedactionPatterns.RedactionError, ((ScalarValue)redacted.Properties[0].Value).Value);
     }
 
     [Theory]
