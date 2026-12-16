@@ -185,6 +185,21 @@ public class PathPropertyRedactionEnricherTests
     }
 
     [Fact]
+    public void HostingEvent_NothingToRedact_AllocatesNothing()
+    {
+        var enricher = Enricher(Patterns(ActionLinksPattern));
+        var factory = new PropertyFactory();
+        var evt = Event(("SourceContext", HostingDiagnostics), ("Path", "/api/orders"), ("QueryString", "?page=2"), ("RequestPath", "/api/orders"));
+        enricher.Enrich(evt, factory);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        enricher.Enrich(evt, factory);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(0, allocated);
+    }
+
+    [Fact]
     public void RedactionTimeout_FailsClosed_OnRequestPathAndHostingPath()
     {
         var secret = "/api/" + new string('a', 40) + "!";

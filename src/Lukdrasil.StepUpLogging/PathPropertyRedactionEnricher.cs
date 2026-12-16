@@ -16,15 +16,18 @@ internal sealed class PathPropertyRedactionEnricher(CompiledRedactionPatterns pa
 {
     private const string HostingDiagnostics = "Microsoft.AspNetCore.Hosting.Diagnostics";
 
+    private readonly Func<string, string> _redactPath = patterns.Redact;
+    private readonly Func<string, string> _redactQuery = query => RequestQueryRedaction.Redact(query, settings.SensitiveQueryParameters, patterns);
+
     public void Enrich(LogEvent logEvent, ILogEventPropertyFactory propertyFactory)
     {
-        Redact(logEvent, propertyFactory, "RequestPath", patterns.Redact);
+        Redact(logEvent, propertyFactory, "RequestPath", _redactPath);
 
         if (logEvent.Properties.TryGetValue("SourceContext", out var source)
             && source is ScalarValue { Value: HostingDiagnostics })
         {
-            Redact(logEvent, propertyFactory, "Path", patterns.Redact);
-            Redact(logEvent, propertyFactory, LogProperties.QueryString, query => RequestQueryRedaction.Redact(query, settings.SensitiveQueryParameters, patterns));
+            Redact(logEvent, propertyFactory, "Path", _redactPath);
+            Redact(logEvent, propertyFactory, LogProperties.QueryString, _redactQuery);
         }
     }
 
