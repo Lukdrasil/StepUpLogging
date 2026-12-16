@@ -6,6 +6,17 @@ Releases from 1.8.0 onward are recorded here. Entries backfilled from each relea
 `PackageReleaseNotes` and, where those were not updated per release, from the commits between tags.
 Tags before 1.8.0 predate this file.
 
+## [10.3.0] - 2026-12-16
+
+### Changed
+- **Behaviour change: `ILogger.IsEnabled` below `Warning` is false for the cut framework categories.** Each framework default that is not kept in the pre-error buffer gets a root cutoff: the root logger drops its events below `Warning` before .NET builds them, because no step-up, buffer or trigger could use them. That covers 11 of the 13 `Recommended` prefixes. CORS and the YARP forwarder, which are kept in the buffer, are not cut. A `CategoryFloors` or `AlwaysExportCategories` key equal to or above a default's prefix removes its cutoff, and a key below the prefix keeps its own sources uncut. `FrameworkCategoryDefaults` `None` and `Mode` `AlwaysOn` cut nothing. Diagnostic mode cuts nothing until it ends. A `Serilog:MinimumLevel:Override` entry for the same prefix replaces the cutoff. Nothing exported, held or triggered changes. The startup report names the root cutoffs in effect. See MIGRATION.md and ADR 0049.
+- One factory `HttpClient` call costs 653 ns and 2.55 KB instead of 8,008 ns and 25.09 KB, the same as with plain Serilog. An ASP.NET Core hosting `Information` event costs 26 ns and 120 B instead of 460 ns and 1568 B.
+- With `CaptureScopesOnException` on (the default), a thrown exception records only its execution context, once per context, and reads the `LogContext` from it when an event logs the exception. The throw-site properties on the event are unchanged. The cost per throw falls from 274 B to 136 B, and over 10 async frames from 1907 B to 384 B.
+- The request middleware collects no fields for a completion event below `Warning` that no sink can use, such as a request to an excluded path. A `/health` request with 32 headers costs 437 ns and 1.25 KB instead of 4,936 ns and 9.65 KB. Failed requests and exported events keep every field.
+- The request middleware, the request summary and the outbound summary allocate less: a request with the summary on 520 B less, an outbound call with the summary on 180 B less. The log output is unchanged.
+
+Measurements: .NET 11, `--job short`, see docs/performance/results-net11-refresh.md, "After the 10.3.0 changes".
+
 ## [10.2.0] - 2026-12-16
 
 ### Changed
