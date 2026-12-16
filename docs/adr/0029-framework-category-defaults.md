@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-10-17
+- Amended 2026-12-16 (ADR 0049): Consequences below
 
 ## Context
 
@@ -93,3 +94,10 @@ ADR 0021 shipped a non-empty category default the same way. The change is listed
   categories get the user floor and are flushed on an error again. Narrower user keys, or
   `PreErrorBufferExcludeCategories`, restore the exclusion.
 - The table may change in a minor release; each change is a changelog entry.
+
+> **Amended (2026-12-16, ADR 0049):** a default not kept in the buffer no longer only drops its events in
+> `StepUpSink`. It also gets a root cutoff at its floor outside Diagnostic mode, so its events below `Warning` are not
+> built and `ILogger.IsEnabled` below `Warning` is `false` for the category. A user `CategoryFloors` or
+> `AlwaysExportCategories` key equal to or above the prefix, `None`, `AlwaysOn`, the `configure` hook and a
+> `Serilog:MinimumLevel:Override` key equal to or above the prefix each leave the cutoff out. What is exported, held or
+> triggered is unchanged.
