@@ -98,9 +98,9 @@ warnings as errors if the repository does, and run its tests.
 7. **Redaction for what the app logs itself.** Add a `RedactionRegexes` pattern for every secret format the inventory
    found (tokens, keys, card numbers, personal identifiers), and set `RedactLogEventProperties: true` when
    application code logs such values as properties. The library redacts the request path, query, headers, route
-   values and body by default, and only string properties with the flag on. It never redacts message template text,
-   exception messages, or values inside destructured objects, sequences and dictionaries. Rewrite each such call
-   site: log an identifier instead of the secret, and keep secrets out of exception messages.
+   values and body by default, and with the flag on the string properties, nested values in destructured objects,
+   sequences and dictionaries included. It never redacts message template text, dictionary keys or exception
+   messages. Rewrite each such call site: log an identifier instead of the secret, and keep secrets out of exception messages.
 
 **Done when** a search for each API named in rules 1 to 5 finds only `AddStepUpLogging` and `UseStepUpRequestLogging`,
 or a kept `Serilog:WriteTo` sink with a stated reason, and every secret-logging call site from step 1 is rewritten or
@@ -153,5 +153,5 @@ captured output. Prefer the repository's existing test host setup.
 2. Changes per file.
 3. The removed writers (step 4) and any kept `Serilog:WriteTo` sink with its reason.
 4. The step 5 results per host and output: secrets, duplicates, writers, gating, parsing, startup Warnings.
-5. Anything left open: a secret the library cannot redact (message text, exception text, destructured objects) that
+5. Anything left open: a secret the library cannot redact (message text, exception text) that
    needs a code change you did not make, and anything that blocked the upgrade.

@@ -66,6 +66,17 @@ writes plain text lines, such as "Starting web host", before the host is built. 
 `ConsoleFormat` `Json` they land in the JSON stdout and break a collector that parses every line. Remove the bootstrap
 logger, or write it somewhere other than stdout, such as stderr or a file.
 
+## `RedactLogEventProperties` redacts nested values
+
+**What changed.** With `RedactLogEventProperties` on, `RedactionRegexes` also apply to the strings nested in a
+destructured object (`{@user}`), a sequence, a dictionary value and the structured `ExceptionDetail`. Until 10.2.0 only
+top-level string properties were redacted. A value with no match keeps its type and structure, and dictionary keys
+are never redacted. With the flag off nothing changes. See ADR 0022.
+
+**Migrate.** Nothing, unless a pattern is broad enough to match values you want to keep: check the exported fields of
+destructured objects and exception details for unexpected `[REDACTED]`, and narrow the pattern. A field nested under a
+`RedactionExemptProperties` name is redacted, because that list names top-level properties only.
+
 # Migrating to v10.2.0
 
 ## Factory clients log the values of visible outbound headers
