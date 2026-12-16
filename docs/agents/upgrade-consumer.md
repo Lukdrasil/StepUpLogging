@@ -71,7 +71,9 @@ warnings as errors if the repository does, and run its tests.
 1. **One Serilog registration.** Remove `UseSerilog(...)`, `AddSerilog(...)` and any `LoggerConfiguration` that
    builds the host logger. `AddStepUpLogging()` is the only one. A Serilog registration made after it replaces the
    StepUp pipeline completely. From 10.3.0 a started host then fails with an `InvalidOperationException` that names
-   the cause: a web app in `UseStepUpRequestLogging()`, a worker or tool host at `StartAsync` (or `Run`). A host that
+   the cause: a web app in `UseStepUpRequestLogging()`, a worker or tool host at `StartAsync` (or `Run`). The worker
+   check is a hosted service registered by `AddStepUpLogging()`, so a hosted service registered before it starts
+   first and runs on the replaced pipeline until the check throws. A host that
    is built but never started, such as a tool that only resolves services from `host.Services`, is not checked:
    confirm by reading its code that `AddStepUpLogging()` is its last Serilog registration.
 2. **One request middleware.** Remove `UseSerilogRequestLogging(...)` and `Configure<RequestLoggingOptions>`. Call

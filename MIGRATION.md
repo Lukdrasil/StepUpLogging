@@ -45,7 +45,9 @@ not built. That happens when `builder.Host.UseSerilog(...)` or `builder.Services
 
 Hosts without HTTP now fail on a replaced pipeline too. `AddStepUpLogging()` registers a hosted service that throws the
 same exception when the host starts, so a worker or command-line host built with `Host.CreateApplicationBuilder()`
-fails at `StartAsync` (or `Run`). In a web app `UseStepUpRequestLogging()` still throws first. A host that is built but
+fails at `StartAsync` (or `Run`). The host starts hosted services in registration order, so a hosted service
+registered before `AddStepUpLogging()` starts first and runs on the replaced pipeline until the check throws. In a web
+app `UseStepUpRequestLogging()` still throws first. A host that is built but
 never started, such as a tool that only resolves services from `host.Services`, runs no hosted service and is not
 checked: make sure `AddStepUpLogging()` is the last Serilog registration there yourself.
 
