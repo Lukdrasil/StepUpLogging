@@ -51,7 +51,7 @@ internal sealed class StepUpSettings
         _clientErrorIpLogging = (ClientIpMode)Math.Max((int)options.ClientIpLogging, (int)options.ClientIpLoggingOnClientError);
         _sensitiveHeaders = SensitiveHeadersUnder(_clientIpLogging, options.AdditionalSensitiveHeaders);
         _clientErrorSensitiveHeaders = SensitiveHeadersUnder(_clientErrorIpLogging, options.AdditionalSensitiveHeaders);
-        VisibleOutboundHeaders = new HashSet<string>(BuiltInVisibleOutboundHeaders, StringComparer.OrdinalIgnoreCase);
+        VisibleOutboundHeaders = new HashSet<string>(options.VisibleOutboundHeaders ?? [], StringComparer.OrdinalIgnoreCase);
         ActivityInstrumentation = options.EnableActivityInstrumentation;
         TrustForwardedHeaders = options.TrustForwardedHeaders;
         ClientIpAudit = options.ClientIpAudit;
@@ -160,6 +160,7 @@ internal sealed class StepUpSettings
     {
         options.ExcludePaths ??= ["/healthz", "/metrics", "/health"];
         options.ExcludePaths = [.. options.ExcludePaths, .. options.AdditionalExcludePaths ?? []];
+        options.VisibleOutboundHeaders = NonBlank([.. options.VisibleOutboundHeaders ?? BuiltInVisibleOutboundHeaders, .. options.AdditionalVisibleOutboundHeaders ?? []]);
         options.NeverStepUpCategories ??= ["Microsoft.EntityFrameworkCore.Database.Command"];
         options.RedactionExemptProperties ??= [LogProperties.Jti, LogProperties.Sid];
         string[] textProperties = [LogProperties.Jti, "Method", "Path", "StatusCode", "ElapsedMs"];

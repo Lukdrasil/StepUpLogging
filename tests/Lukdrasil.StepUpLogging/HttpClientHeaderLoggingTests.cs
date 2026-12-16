@@ -76,6 +76,62 @@ public class HttpClientHeaderLoggingTests
     }
 
     [Fact]
+    public void ConfiguredVisibleOutboundHeaders_ReplaceTheBuiltInList()
+    {
+        using var host = Build(
+            before: b =>
+            {
+                b.Configuration["SerilogStepUp:VisibleOutboundHeaders:0"] = "User-Agent";
+                b.Configuration["SerilogStepUp:VisibleOutboundHeaders:1"] = "X-Custom";
+            },
+            after: b => b.Services.AddHttpClient(ClientName));
+
+        Assert.True(Redacts(host, ClientName)("Server"));
+        Assert.False(Redacts(host, ClientName)("x-custom"));
+        Assert.False(Redacts(host, ClientName)("User-Agent"));
+    }
+
+    [Fact]
+    public void EmptyVisibleOutboundHeaders_MasksEveryHeader()
+    {
+        using var host = Build(
+            before: b => b.Configuration.AddJsonStream(new MemoryStream("""{ "SerilogStepUp": { "VisibleOutboundHeaders": [] } }"""u8.ToArray())),
+            after: b => b.Services.AddHttpClient(ClientName));
+
+        Assert.True(Redacts(host, ClientName)("User-Agent"));
+        Assert.True(Redacts(host, ClientName)("traceparent"));
+    }
+
+    [Fact]
+    public void AdditionalVisibleOutboundHeaders_ExtendTheBuiltInList()
+    {
+        using var host = Build(
+            before: b => b.Configuration["SerilogStepUp:AdditionalVisibleOutboundHeaders:0"] = "WWW-Authenticate",
+            after: b => b.Services.AddHttpClient(ClientName));
+
+        Assert.False(Redacts(host, ClientName)("WWW-Authenticate"));
+        Assert.False(Redacts(host, ClientName)("User-Agent"));
+        Assert.True(Redacts(host, ClientName)("X-Custom"));
+    }
+
+    [Fact]
+    public void BlankVisibleOutboundHeaderEntries_AreIgnored()
+    {
+        using var host = Build(
+            before: b =>
+            {
+                b.Configuration["SerilogStepUp:VisibleOutboundHeaders:0"] = " ";
+                b.Configuration["SerilogStepUp:VisibleOutboundHeaders:1"] = "X-Custom";
+                b.Configuration["SerilogStepUp:AdditionalVisibleOutboundHeaders:0"] = "";
+            },
+            after: b => b.Services.AddHttpClient(ClientName));
+
+        Assert.True(Redacts(host, ClientName)(" "));
+        Assert.True(Redacts(host, ClientName)(""));
+        Assert.False(Redacts(host, ClientName)("X-Custom"));
+    }
+
+    [Fact]
     public void ClientWithOwnRedactLoggedHeaders_RegisteredBeforeAddStepUpLogging_KeepsItsOwnPredicate()
     {
         using var host = Build(before: b => b.Services.AddHttpClient(ClientName).RedactLoggedHeaders(h => h == "User-Agent"));

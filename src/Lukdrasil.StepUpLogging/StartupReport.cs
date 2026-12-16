@@ -58,7 +58,7 @@ internal static class StartupReport
             logger.Warning(UnknownKeyTemplate, key);
         }
 
-        foreach (var (option, reason) in UnusedOptions(opts))
+        foreach (var (option, reason) in UnusedOptions(settings))
         {
             logger.Warning(UnusedOptionTemplate, option, reason);
         }
@@ -127,8 +127,18 @@ internal static class StartupReport
         return Enum.TryParse(initial, ignoreCase: true, out level) ? level : null;
     }
 
-    private static IEnumerable<(string Option, string Reason)> UnusedOptions(StepUpLoggingOptions opts)
-        => UnusedOptionRules.Where(rule => rule.Applies(opts)).Select(rule => (rule.Option, rule.Reason));
+    private static IEnumerable<(string Option, string Reason)> UnusedOptions(StepUpSettings settings)
+        => UnusedOptionRules.Where(rule => rule.Applies(settings.Options)).Select(rule => (rule.Option, rule.Reason))
+            .Concat(SensitiveVisibleOutboundHeaders(settings));
+
+    private static IEnumerable<(string Option, string Reason)> SensitiveVisibleOutboundHeaders(StepUpSettings settings)
+        => settings.VisibleOutboundHeaders.Where(settings.OutboundSensitiveHeaders.Contains).Select(header =>
+            ($"{VisibleOutboundOption(settings.Options, header)} entry {header}", "it is a sensitive header, so it stays masked"));
+
+    private static string VisibleOutboundOption(StepUpLoggingOptions opts, string header)
+        => (opts.AdditionalVisibleOutboundHeaders ?? []).Contains(header, StringComparer.OrdinalIgnoreCase)
+            ? nameof(StepUpLoggingOptions.AdditionalVisibleOutboundHeaders)
+            : nameof(StepUpLoggingOptions.VisibleOutboundHeaders);
 
     private static string RequestSummaryText(StepUpLoggingOptions opts)
         => (opts.AlwaysLogRequestSummary, opts.AlwaysLogOutboundRequestSummary) switch

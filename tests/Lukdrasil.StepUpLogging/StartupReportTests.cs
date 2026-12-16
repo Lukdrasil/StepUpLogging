@@ -101,6 +101,33 @@ public class StartupReportTests
     }
 
     [Fact]
+    public void VisibleOutboundHeader_ThatIsSensitive_IsWarnedOnceAsStayingMasked()
+    {
+        using var run = Start(("VisibleOutboundHeaders:0", "User-Agent"), ("VisibleOutboundHeaders:1", "Authorization"), ("AdditionalVisibleOutboundHeaders:0", "authorization"));
+
+        var warning = Assert.Single(run.WithTemplate(StartupReport.UnusedOptionTemplate), e => e.RenderMessage().Contains("uthorization", StringComparison.Ordinal));
+        Assert.Equal(LogEventLevel.Warning, warning.Level);
+        Assert.Contains("stays masked", warning.RenderMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AdditionalVisibleOutboundHeader_ThatIsAClientIpHeaderUnderOff_IsWarnedByItsOption()
+    {
+        using var run = Start(("AdditionalVisibleOutboundHeaders:0", "X-Forwarded-For"));
+
+        var warning = Assert.Single(run.WithTemplate(StartupReport.UnusedOptionTemplate), e => e.RenderMessage().Contains("X-Forwarded-For", StringComparison.Ordinal));
+        Assert.StartsWith("AdditionalVisibleOutboundHeaders", warning.RenderMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void VisibleOutboundHeaders_WithoutASensitiveHeader_AreNotWarned()
+    {
+        using var run = Start(("AdditionalVisibleOutboundHeaders:0", "WWW-Authenticate"));
+
+        Assert.DoesNotContain(run.WithTemplate(StartupReport.UnusedOptionTemplate), e => e.RenderMessage().Contains("VisibleOutboundHeaders", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void SerilogOverride_IsWarnedByCategoryAndLevel()
     {
         using var run = StartWithSerilog([], ("MinimumLevel:Override:Microsoft", "Warning"), ("MinimumLevel:Override:MyApp.Chatty", "Error"));

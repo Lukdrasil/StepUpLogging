@@ -324,6 +324,23 @@ public sealed class StepUpLoggingOptions
     public string[] AdditionalSensitiveHeaders { get; set; } = [];
 
     /// <summary>
+    /// The headers whose values the header logs of <c>IHttpClientFactory</c> clients show, matched ignoring case; every
+    /// other value is logged as <c>*</c>. <see langword="null"/> means not configured, and the built-in list
+    /// (<c>User-Agent</c>, <c>Accept</c>, <c>Content-Type</c>, <c>Content-Length</c>, <c>traceparent</c>,
+    /// <c>X-Request-Id</c>, <c>X-Correlation-Id</c>, <c>Request-Id</c>, <c>Date</c>, <c>Allow</c>, <c>Retry-After</c>,
+    /// <c>RateLimit</c>, <c>RateLimit-Policy</c>, <c>X-RateLimit-Limit</c>, <c>X-RateLimit-Remaining</c>,
+    /// <c>X-RateLimit-Reset</c>, <c>Server</c>, <c>Via</c>) applies after configuration. A configured list replaces it,
+    /// and an empty list masks every header. A sensitive header stays masked even when listed here.
+    /// </summary>
+    public string[]? VisibleOutboundHeaders { get; set; }
+
+    /// <summary>
+    /// Headers appended to the effective <see cref="VisibleOutboundHeaders"/>, after the built-in list applies when
+    /// <see cref="VisibleOutboundHeaders"/> is not configured. <see langword="null"/> or empty adds nothing.
+    /// </summary>
+    public string[]? AdditionalVisibleOutboundHeaders { get; set; }
+
+    /// <summary>
     /// Enables the OpenTelemetry Protocol (OTLP) log exporter and, unless the app registered the OpenTelemetry SDK
     /// first, the SDK's OTLP exporter. Defaults to <see langword="true"/> when the <c>OTEL_EXPORTER_OTLP_ENDPOINT</c>
     /// environment variable is set and <see langword="false"/> otherwise; set it to <see langword="true"/> to export to
