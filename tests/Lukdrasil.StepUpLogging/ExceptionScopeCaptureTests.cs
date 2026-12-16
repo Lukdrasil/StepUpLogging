@@ -124,6 +124,23 @@ public class ExceptionScopeCaptureTests
                     log.LogError(new AggregateException(failures), "Aggregate failed");
                     return "ok";
                 });
+                app.MapGet("/async-rethrown", async (ILoggerFactory factory) =>
+                {
+                    var log = factory.CreateLogger("ScopeCapture.AsyncRethrown");
+                    try
+                    {
+                        using (log.BeginScope(new Dictionary<string, object> { ["Site"] = "outer", ["Outer"] = "o" }))
+                        {
+                            await ThrowThroughAsyncFrames(log, 3);
+                        }
+                    }
+                    catch (InvalidOperationException ex)
+                    {
+                        log.LogError(ex, "Async rethrown failed");
+                    }
+
+                    return "ok";
+                });
                 app.MapGet("/current", (ILoggerFactory factory) =>
                 {
                     var log = factory.CreateLogger("ScopeCapture.Current");
@@ -151,6 +168,7 @@ public class ExceptionScopeCaptureTests
                 (await client.GetAsync("/caught", TestContext.Current.CancellationToken)).Dispose();
                 (await client.GetAsync("/rethrown", TestContext.Current.CancellationToken)).Dispose();
                 (await client.GetAsync("/aggregate", TestContext.Current.CancellationToken)).Dispose();
+                (await client.GetAsync("/async-rethrown", TestContext.Current.CancellationToken)).Dispose();
                 (await client.GetAsync("/current", TestContext.Current.CancellationToken)).Dispose();
                 await app.StopAsync(TestContext.Current.CancellationToken);
             }
@@ -160,6 +178,23 @@ public class ExceptionScopeCaptureTests
         finally
         {
             KeyedCaptureSink.Forget(key);
+        }
+    }
+
+    private static async Task ThrowThroughAsyncFrames(ILogger log, int depth)
+    {
+        await Task.Yield();
+        if (depth == 0)
+        {
+            using (log.BeginScope(new Dictionary<string, object> { ["Site"] = "deep" }))
+            {
+                throw new InvalidOperationException("async");
+            }
+        }
+
+        using (log.BeginScope(new Dictionary<string, object> { [$"Frame{depth}"] = depth }))
+        {
+            await ThrowThroughAsyncFrames(log, depth - 1);
         }
     }
 
@@ -210,6 +245,17 @@ public class ExceptionScopeCaptureTests
 
         Assert.Equal("First", ScalarOf(evt, "First"));
         Assert.Equal("Second", ScalarOf(evt, "Second"));
+    }
+
+    [Fact]
+    public async Task ScopeAtThrowSite_OfAnExceptionRethrownThroughAsyncFrames_IsOnTheEvent_DeepestSiteWinning()
+    {
+        var evt = EventFrom(await RunAsync(null), "ScopeCapture.AsyncRethrown");
+
+        Assert.Equal("deep", ScalarOf(evt, "Site"));
+        Assert.Equal("o", ScalarOf(evt, "Outer"));
+        Assert.Equal(3, ScalarOf(evt, "Frame3"));
+        Assert.Equal(1, ScalarOf(evt, "Frame1"));
     }
 
     [Fact]
