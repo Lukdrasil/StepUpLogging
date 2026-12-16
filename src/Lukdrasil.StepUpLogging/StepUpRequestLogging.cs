@@ -4,7 +4,9 @@ using System.Text;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.Extensions.Options;
 using Serilog;
+using Serilog.AspNetCore;
 using Serilog.Events;
 
 namespace Lukdrasil.StepUpLogging;
@@ -47,7 +49,10 @@ internal sealed class StepUpRequestLogging(StepUpSettings settings, StepUpLoggin
             app.Use(BufferBody);
         }
 
-        app.UseSerilogRequestLogging(options =>
+        // Serilog configures the IOptions<RequestLoggingOptions> singleton and hands that one instance to every
+        // request logging middleware, so an app's own UseSerilogRequestLogging or Configure<RequestLoggingOptions>
+        // would change this one too. Without that service Serilog starts from a new instance.
+        new WithOwnRequestLoggingOptions(app).UseSerilogRequestLogging(options =>
         {
             options.Logger = logger;
             options.EnrichDiagnosticContext = Enrich;
@@ -362,5 +367,31 @@ internal sealed class StepUpRequestLogging(StepUpSettings settings, StepUpLoggin
             _activity.Dispose();
             return true;
         }
+    }
+
+    /// <summary>
+    /// <paramref name="app"/> with application services that do not resolve <see cref="IOptions{RequestLoggingOptions}"/>,
+    /// so <c>UseSerilogRequestLogging</c> builds its middleware, activated from the app's services, on options of its own.
+    /// </summary>
+    private sealed class WithOwnRequestLoggingOptions(IApplicationBuilder app) : IApplicationBuilder, IServiceProvider
+    {
+        public IServiceProvider ApplicationServices
+        {
+            get => this;
+            set => app.ApplicationServices = value;
+        }
+
+        public IFeatureCollection ServerFeatures => app.ServerFeatures;
+
+        public IDictionary<string, object?> Properties => app.Properties;
+
+        public object? GetService(Type serviceType)
+            => serviceType == typeof(IOptions<RequestLoggingOptions>) ? null : app.ApplicationServices.GetService(serviceType);
+
+        public IApplicationBuilder Use(Func<RequestDelegate, RequestDelegate> middleware) => app.Use(middleware);
+
+        public IApplicationBuilder New() => app.New();
+
+        public RequestDelegate Build() => app.Build();
     }
 }

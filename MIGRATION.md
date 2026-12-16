@@ -33,6 +33,18 @@ and flushed by an error again. To restore every prefix, and the 10.2.0 output wi
 If you set `Serilog:MinimumLevel:Override` for `System.Net.Http.HttpClient` at `Warning` to get this effect before
 10.3.0, remove it: the cutoff does the same, and unlike the override it is lifted in Diagnostic mode.
 
+## Remove `UseSerilogRequestLogging`
+
+**What changed.** An app's own `app.UseSerilogRequestLogging(...)` or `services.Configure<RequestLoggingOptions>(...)`
+no longer changes the completion event of `UseStepUpRequestLogging()`. Before 10.3.0, Serilog.AspNetCore handed one
+shared options instance to both middlewares, so the last configuration won for both: the completion event could carry
+the app's unredacted `Authorization`, query string, headers or body and lose the library's redacted fields and level.
+
+**Migrate.** Remove `UseSerilogRequestLogging` and any `Configure<RequestLoggingOptions>`. A kept
+`UseSerilogRequestLogging` still writes a second completion event per request, with its own fields and no redaction.
+Move what its `EnrichDiagnosticContext` added to `IDiagnosticContext.Set` calls in your endpoints or middleware, which
+the library's completion event carries.
+
 # Migrating to v10.2.0
 
 ## Factory clients log the values of visible outbound headers

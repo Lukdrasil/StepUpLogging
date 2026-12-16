@@ -272,6 +272,10 @@ the value it got, for example
 
 ## Request Logging
 
+`UseStepUpRequestLogging()` runs on request logging options of its own, so `Configure<RequestLoggingOptions>` does
+not change it. Do not also call Serilog's `UseSerilogRequestLogging()`: it writes a second completion event per
+request, with none of the redaction below.
+
 The `UseStepUpRequestLogging()` middleware enriches each request with detailed context:
 
 ### Captured Information
