@@ -94,8 +94,13 @@ warnings as errors if the repository does, and run its tests.
    `Serilog:WriteTo` (or `WriteTo.*` in code) entry that duplicates one of them: a `Console` sink next to
    `EnableConsoleLogging`, an `OpenTelemetry` sink next to the OTLP export, a `File` sink on the library's file path.
    Look under `Serilog:AuditTo` too, and inside the `Args:configure` list of a wrapper sink such as `Async`: a
-   `Console` wrapped in `Async` duplicates the console output just the same. Keep a `Serilog:WriteTo` sink only for a
-   destination the library does not cover; it sits behind the step-up level.
+   `Console` wrapped in `Async` duplicates the console output just the same. The startup Warning follows only
+   `Args:configure`: look inside `Args:configureLogger` (the `Logger` sink), `Args:configureSink` (`Conditional`) and
+   any other wrapper yourself. Keep a `Serilog:WriteTo` sink only for a destination the library does not cover; it
+   sits behind the step-up level.
+   A sink added in code through the `configure` parameter of `AddStepUpLogging` is different: it sits on the root, so
+   it receives every event at every level whatever the step-up state, exception text unredacted, and no startup
+   Warning sees it. Move it to `Serilog:WriteTo`, or remove it if it duplicates a library output.
 5. **No other provider and no other HTTP logger.** Remove `builder.Logging.AddConsole/AddOpenTelemetry/...` and
    `AddHttpLogging`/`UseHttpLogging`/`AddW3CLogging`. In an Aspire `ServiceDefaults`, delete the
    `builder.Logging.AddOpenTelemetry(...)` block, keep `ConfigureOpenTelemetry()` for traces and metrics, and call
@@ -162,8 +167,25 @@ at startup. Then check, per output:
    effect, overrides that hide events, duplicate outputs (nested and `Serilog:AuditTo` entries included). Check that
    the summary's `sensitive query parameters` list masks every secret parameter the app receives. No Warning naming
    `UseSerilogRequestLogging` may appear while requests are served. Fix or justify each one.
+7. **No known leak source left.** The library cannot detect these, and its simulations found each of them leaking
+   canaries or writing duplicates. Check each one explicitly, and remove the source as the named rule says:
+   - **A kept Serilog request middleware on a logger the library does not own** (rule 2). Look for a second
+     completion line per request (`HTTP {RequestMethod} {RequestPath} responded ...`) on stdout or in a file, in a
+     shape other than the StepUp records. It carries headers, query and exception dumps unredacted, and the
+     foreign completion Warning never appears for it.
+   - **A bootstrap or static logger** (rule 3). Any line before the `StepUp logging: ...` summary, or a plain-text
+     line after it.
+   - **A sink the startup check does not see** (rule 4): one added through the `configure` parameter, or one nested
+     under `configureLogger`, `configureSink` or another wrapper. Look for records outside the step-up gating, or
+     twice in one output.
+   - **Values the app logs itself without a pattern** (rules 7 and 8): a query or header the app copies into its own
+     property, a `LogContext.PushProperty` or `BeginScope` value, a destructured object, an exception message. Seed a
+     canary through each such call site and confirm it is redacted, which needs a `RedactionRegexes` pattern and
+     `RedactLogEventProperties: true`.
+   - **Secrets the library never redacts** (rule 7): message template text and dictionary keys, and exception text
+     while `RedactLogEventProperties` is off. Rewrite each call site.
 
-**Done when** all six checks hold for every host and every output, with the evidence (command, output file, counts)
+**Done when** all seven checks hold for every host and every output, with the evidence (command, output file, counts)
 recorded.
 
 ## 6. Keep it proven
