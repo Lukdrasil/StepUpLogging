@@ -8,6 +8,9 @@ Domain terms of `Lukdrasil.StepUpLogging`.
 - **framework default**: (ADR 0029) a built-in floor rule for a framework category, applied by
   `FrameworkCategoryDefaults` only when no `CategoryFloors` key matches; it may also keep the category
   out of the pre-error buffer. Avoid: default floor, system level.
+- **root cutoff**: (ADR 0049) the level below which the root logger discards a framework default
+  category's events before it builds them, so nothing downstream sees them. It never drops an event the
+  category rules would export, hold or let trigger. Avoid: override, raised root.
 - **Diagnostic mode**: `Mode = Diagnostic`, entered only at startup. The switch sits at
   `DiagnosticLevel` for `DiagnosticDurationMinutes`, then the controller returns to a normal mode.
   Avoid: debug mode, verbose mode.
@@ -33,3 +36,14 @@ Domain terms of `Lukdrasil.StepUpLogging`.
 - **client error request**: an inbound request answered with a status from 400 to 499. Its caller's identity is
   logged as `ClientIpLoggingOnClientError` says, never less than `ClientIpLogging`. A 4xx is a suspicion, not proof
   of an attack. Avoid: attack, suspicious request, failed request (ADR 0043: >= 400 or an exception).
+- **sensitive header**: (ADR 0048) a header whose value never appears in any log, inbound or outbound, whatever any
+  other setting says. Avoid: secret header, protected header.
+- **visible outbound header**: (ADR 0048) a header of an outgoing `IHttpClientFactory` call whose value its header log
+  shows, because it is listed as visible and is not a sensitive header. Avoid: allowed header, safe header, logged header.
+- **masked header value**: (ADR 0048) a header value replaced in the log by a fixed marker (`*` outbound, `[REDACTED]`
+  inbound), so the name stays and the value is gone. Avoid: hidden value, starred value; "redacted" is kept for values
+  rewritten by `RedactionRegexes`.
+- **sensitive query parameter**: a query string parameter whose value never appears in any query the library writes
+  for an inbound request, whatever any other setting says. A query the app logs itself is not covered. Its name stays and its value is masked. Avoid: secret parameter, query secret.
+- **foreign completion event**: a request completion event written by a request logging middleware other than StepUp's,
+  typically a `UseSerilogRequestLogging` left in the app. Avoid: duplicate request log, legacy event.

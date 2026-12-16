@@ -3,10 +3,10 @@ using Serilog.Events;
 namespace Lukdrasil.StepUpLogging;
 
 /// <summary>
-/// A built-in framework category rule: the <c>SourceContext</c> prefix, its floor, and whether its events below
-/// <c>Warning</c> stay in the pre-error buffer.
+/// A built-in framework category rule: the <c>SourceContext</c> prefix, its floor, whether its events below
+/// <c>Warning</c> stay in the pre-error buffer, and whether its <c>Error</c> and <c>Fatal</c> events raise the level.
 /// </summary>
-internal readonly record struct FrameworkCategoryRule(string Prefix, LogEventLevel Floor, bool KeptInBuffer);
+internal readonly record struct FrameworkCategoryRule(string Prefix, LogEventLevel Floor, bool KeptInBuffer, bool Triggers = true);
 
 /// <summary>
 /// The rules of <see cref="FrameworkCategoryPreset.Recommended"/> (ADR 0029).
@@ -28,5 +28,6 @@ internal static class FrameworkCategoryDefaultTable
         new("Microsoft.EntityFrameworkCore.Infrastructure", LogEventLevel.Warning, KeptInBuffer: false),
         new("Npgsql.Command", LogEventLevel.Warning, KeptInBuffer: false),
         new("Yarp.ReverseProxy.Forwarder", LogEventLevel.Warning, KeptInBuffer: true),
+        new("Microsoft.Extensions.Diagnostics.HealthChecks", LogEventLevel.Verbose, KeptInBuffer: true, Triggers: false),
     ];
 }

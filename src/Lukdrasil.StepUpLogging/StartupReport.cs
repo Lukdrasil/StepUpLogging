@@ -6,21 +6,26 @@ namespace Lukdrasil.StepUpLogging;
 
 /// <summary>
 /// What the library writes once at startup through the bypass logger: one Information line with the effective
-/// configuration unless <see cref="StepUpLoggingOptions.WriteStartupSummary"/> is false, a Warning for each key
-/// under the options section that binds to nothing, for each option set to a value that has no effect and for each
-/// <c>Serilog:MinimumLevel:Override</c> entry that hides events the library would export (ADR 0047), a Warning when
-/// a level cannot raise verbosity (ADR 0007 warn-not-fail), and in Diagnostic mode a Warning with its window.
+/// configuration, the root cutoffs included (ADR 0049), unless <see cref="StepUpLoggingOptions.WriteStartupSummary"/>
+/// is false, a Warning for each key under the options section that binds to nothing, for each option set to a value
+/// that has no effect and for each <c>Serilog:MinimumLevel:Override</c> entry that hides events the library would
+/// export (ADR 0047), a Warning for each <c>Serilog:WriteTo</c> or <c>Serilog:AuditTo</c> Console or OpenTelemetry entry,
+/// also one nested in the <c>Args:configure</c> list of any entry, that duplicates the library's console output or OTLP
+/// log export, a Warning when a level cannot raise verbosity (ADR 0007 warn-not-fail), and in Diagnostic mode a
+/// Warning with its window.
 /// </summary>
 internal static class StartupReport
 {
     internal const string SummaryTemplate =
-        "StepUp logging: Mode {Mode:l}, BaseLevel {BaseLevel:l}, StepUpLevel {StepUpLevel:l} for {DurationSeconds} s; outputs {Outputs:l}; framework defaults {FrameworkCategoryDefaults:l}; client IP logs {ClientIpLogging:l}, on client error {ClientIpLoggingOnClientError:l}, audit {ClientIpAudit:l}; request summary {RequestSummary:l}";
+        "StepUp logging: Mode {Mode:l}, BaseLevel {BaseLevel:l}, StepUpLevel {StepUpLevel:l} for {DurationSeconds} s; outputs {Outputs:l}; framework defaults {FrameworkCategoryDefaults:l}; root cutoffs {RootCutoffs:l}; client IP logs {ClientIpLogging:l}, on client error {ClientIpLoggingOnClientError:l}, audit {ClientIpAudit:l}; sensitive query parameters {SensitiveQueryParameters:l}; request summary {RequestSummary:l}";
 
     internal const string UnknownKeyTemplate = "Unknown configuration key {Key:l} is ignored; see the StepUpLoggingOptions properties for valid keys.";
 
     internal const string UnusedOptionTemplate = "{Option:l} has no effect: {Reason:l}";
 
     internal const string SerilogOverrideTemplate = "{Key:l} is {Level:l}: the category's events below that level are dropped before the step-up, the pre-error buffer and the trigger see them. {Advice:l}";
+
+    internal const string DuplicateOutputTemplate = "{Key:l} duplicates the library's {Output:l} ({Option:l} is true): every event it receives is written twice. Remove the entry or set the option to false.";
 
     private const string UseFloorAdvice = "Use CategoryFloors instead.";
 
@@ -43,14 +48,14 @@ internal static class StartupReport
             opts => opts.RequestSummaryOnError != RequestSummaryOnErrorMode.Keep && !opts.AlwaysLogRequestSummary),
     ];
 
-    internal static void Write(Serilog.ILogger logger, StepUpSettings settings, IConfigurationSection section, IConfiguration appConfig, string? logFilePath, DateTimeOffset diagnosticExpiresAt)
+    internal static void Write(Serilog.ILogger logger, StepUpSettings settings, IConfigurationSection section, IConfiguration appConfig, string? logFilePath, StepUpLoggingController controller)
     {
         var opts = settings.Options;
         if (opts.WriteStartupSummary)
         {
             logger.Information(SummaryTemplate,
                 opts.Mode.ToString(), opts.BaseLevel, opts.StepUpLevel, opts.DurationSeconds, Outputs(opts, logFilePath),
-                opts.FrameworkCategoryDefaults.ToString(), opts.ClientIpLogging.ToString(), opts.ClientIpLoggingOnClientError.ToString(), opts.ClientIpAudit.ToString(), RequestSummaryText(opts));
+                opts.FrameworkCategoryDefaults.ToString(), RootCutoffsText(controller), opts.ClientIpLogging.ToString(), opts.ClientIpLoggingOnClientError.ToString(), opts.ClientIpAudit.ToString(), SensitiveQueryParametersText(settings), RequestSummaryText(opts));
         }
 
         foreach (var key in UnknownKeys(section))
@@ -58,7 +63,7 @@ internal static class StartupReport
             logger.Warning(UnknownKeyTemplate, key);
         }
 
-        foreach (var (option, reason) in UnusedOptions(opts))
+        foreach (var (option, reason) in UnusedOptions(settings))
         {
             logger.Warning(UnusedOptionTemplate, option, reason);
         }
@@ -68,7 +73,39 @@ internal static class StartupReport
             logger.Warning(SerilogOverrideTemplate, key, level.ToString(), level > LogEventLevel.Warning ? AboveFloorAdvice : UseFloorAdvice);
         }
 
-        WriteLevelWarnings(logger, settings, diagnosticExpiresAt);
+        foreach (var (key, output, option) in DuplicateOutputs(appConfig, opts))
+        {
+            logger.Warning(DuplicateOutputTemplate, key, output, option);
+        }
+
+        WriteLevelWarnings(logger, settings, controller.DiagnosticExpiresAt);
+    }
+
+    // A Serilog:WriteTo or Serilog:AuditTo entry, by its Name or as a plain sink name, that writes where a library
+    // output already does, also inside the Args:configure list of any entry.
+    private static IEnumerable<(string Key, string Output, string Option)> DuplicateOutputs(IConfiguration appConfig, StepUpLoggingOptions opts)
+        => DuplicateOutputs(appConfig.GetSection(StepUpPipeline.WriteToSection), opts)
+            .Concat(DuplicateOutputs(appConfig.GetSection(StepUpPipeline.AuditToSection), opts));
+
+    private static IEnumerable<(string Key, string Output, string Option)> DuplicateOutputs(IConfigurationSection sinks, StepUpLoggingOptions opts)
+    {
+        foreach (var entry in sinks.GetChildren())
+        {
+            foreach (var nested in DuplicateOutputs(entry.GetSection("Args:configure"), opts))
+            {
+                yield return nested;
+            }
+
+            var sink = entry["Name"] ?? entry.Value;
+            if (opts.EnableConsoleLogging && string.Equals(sink, "Console", StringComparison.OrdinalIgnoreCase))
+            {
+                yield return (entry.Path, "console output", nameof(StepUpLoggingOptions.EnableConsoleLogging));
+            }
+            else if (opts.EnableOtlpExporter && string.Equals(sink, "OpenTelemetry", StringComparison.OrdinalIgnoreCase))
+            {
+                yield return (entry.Path, "OTLP log export", nameof(StepUpLoggingOptions.EnableOtlpExporter));
+            }
+        }
     }
 
     // A StepUpLevel or DiagnosticLevel not strictly more verbose than BaseLevel (numerically >= it, since a more
@@ -107,7 +144,7 @@ internal static class StartupReport
     private static IEnumerable<(string Key, LogEventLevel Level)> HidingOverrides(IConfiguration appConfig, StepUpSettings settings)
     {
         var mostVerbose = new[] { settings.BaseLevel, settings.StepUpLevel, settings.InitialLevel }.Min();
-        foreach (var entry in appConfig.GetSection("Serilog:MinimumLevel:Override").GetChildren())
+        foreach (var entry in appConfig.GetSection(StepUpPipeline.OverrideSection).GetChildren())
         {
             if (OverrideLevel(appConfig, entry.Value) is { } level && level > mostVerbose)
             {
@@ -127,8 +164,26 @@ internal static class StartupReport
         return Enum.TryParse(initial, ignoreCase: true, out level) ? level : null;
     }
 
-    private static IEnumerable<(string Option, string Reason)> UnusedOptions(StepUpLoggingOptions opts)
-        => UnusedOptionRules.Where(rule => rule.Applies(opts)).Select(rule => (rule.Option, rule.Reason));
+    private static IEnumerable<(string Option, string Reason)> UnusedOptions(StepUpSettings settings)
+        => UnusedOptionRules.Where(rule => rule.Applies(settings.Options)).Select(rule => (rule.Option, rule.Reason))
+            .Concat(SensitiveVisibleOutboundHeaders(settings));
+
+    private static IEnumerable<(string Option, string Reason)> SensitiveVisibleOutboundHeaders(StepUpSettings settings)
+        => settings.VisibleOutboundHeaders.Where(settings.OutboundSensitiveHeaders.Contains).Select(header =>
+            ($"{VisibleOutboundOption(settings.Options, header)} entry {header}", "it is a sensitive header, so it stays masked"));
+
+    private static string VisibleOutboundOption(StepUpLoggingOptions opts, string header)
+        => (opts.AdditionalVisibleOutboundHeaders ?? []).Contains(header, StringComparer.OrdinalIgnoreCase)
+            ? nameof(StepUpLoggingOptions.AdditionalVisibleOutboundHeaders)
+            : nameof(StepUpLoggingOptions.VisibleOutboundHeaders);
+
+    private static string RootCutoffsText(StepUpLoggingController controller)
+        => controller.RootCutoffs.Length == 0
+            ? "none"
+            : string.Join(", ", controller.RootCutoffs.Select(c => $"{c.Cutoff.Prefix} {c.Cutoff.Level}"));
+
+    private static string SensitiveQueryParametersText(StepUpSettings settings)
+        => settings.SensitiveQueryParameters.Count == 0 ? "none" : string.Join(", ", settings.SensitiveQueryParameters.Order(StringComparer.OrdinalIgnoreCase));
 
     private static string RequestSummaryText(StepUpLoggingOptions opts)
         => (opts.AlwaysLogRequestSummary, opts.AlwaysLogOutboundRequestSummary) switch

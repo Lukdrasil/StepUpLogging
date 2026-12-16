@@ -1,3 +1,162 @@
+Upgrading with an agent? [docs/agents/upgrade-consumer.md](docs/agents/upgrade-consumer.md) is a prompt that applies
+these sections in order and then proves that only the library writes logs.
+
+# Migrating to v10.3.0
+
+## `ILogger.IsEnabled` is false below `Warning` for cut framework categories
+
+**What changed.** The library adds a root cutoff for each framework default that is not kept in the pre-error buffer:
+`Microsoft.AspNetCore.Hosting.Diagnostics`, `Microsoft.AspNetCore.Routing`, `Microsoft.AspNetCore.Mvc`,
+`Microsoft.AspNetCore.Http.HttpResults`, `Microsoft.AspNetCore.Http.Result`, `Microsoft.AspNetCore.StaticFiles`,
+`System.Net.Http.HttpClient`, `Polly`, `Microsoft.EntityFrameworkCore.Database.Command`,
+`Microsoft.EntityFrameworkCore.Infrastructure` and `Npgsql.Command`. Below `Warning` the root logger drops their events
+before they are built, so `ILogger.IsEnabled(LogLevel.Information)` and lower is `false` for those categories. Until
+10.2.0 it was `true` at every level. Diagnostic mode cuts nothing until it ends. What is exported, held in the
+pre-error buffer or starts a step-up does not change: those events were always dropped. A root `Serilog:Filter` no
+longer sees them. The startup report names the cutoffs in effect (`root cutoffs ...`). See CONFIGURATION.md,
+"Categories", and ADR 0049.
+
+**Why.** Building events that are always dropped made one factory `HttpClient` call cost 8.0 us and 25 KB instead of
+0.7 us and 2.6 KB, and every ASP.NET Core hosting event 460 ns instead of 26 ns.
+
+**Migrate.** Nothing, unless your code reads `IsEnabled` for one of these categories and needs `true`. To restore it
+for one prefix, set a `Verbose` floor for it, which removes that cutoff and changes no export:
+
+```json
+{ "SerilogStepUp": { "CategoryFloors": { "System.Net.Http.HttpClient": "Verbose" } } }
+```
+
+That floor replaces the framework default for the prefix, so its events below `Warning` are exported during a step-up
+and flushed by an error again. To restore every prefix, and the 10.2.0 output with it:
+
+```json
+{ "SerilogStepUp": { "FrameworkCategoryDefaults": "None" } }
+```
+
+If you set `Serilog:MinimumLevel:Override` for `System.Net.Http.HttpClient` at `Warning` to get this effect before
+10.3.0, remove it: the cutoff does the same, and unlike the override it is lifted in Diagnostic mode.
+
+## A replaced StepUp pipeline fails at startup
+
+**What changed.** `UseStepUpRequestLogging()` throws an `InvalidOperationException` when the StepUp logging pipeline was
+not built. That happens when `builder.Host.UseSerilog(...)` or `builder.Services.AddSerilog(...)` runs after
+`AddStepUpLogging()`: the last Serilog registration wins, so no StepUp output, step-up or startup report ran, and until
+10.3.0 nothing said so.
+
+Hosts without HTTP now fail on a replaced pipeline too. `AddStepUpLogging()` registers a hosted service that throws the
+same exception when the host starts, so a worker or command-line host built with `Host.CreateApplicationBuilder()`
+fails at `StartAsync` (or `Run`). The host starts hosted services in registration order, so a hosted service
+registered before `AddStepUpLogging()` starts first and runs on the replaced pipeline until the check throws. In a web
+app `UseStepUpRequestLogging()` still throws first. A host that is built but
+never started, such as a tool that only resolves services from `host.Services`, runs no hosted service and is not
+checked: make sure `AddStepUpLogging()` is the last Serilog registration there yourself.
+
+**Migrate.** If the host now fails with this message, remove the other `UseSerilog` or `AddSerilog` call, or move
+`AddStepUpLogging()` after it. Sinks, enrichers and levels it set belong in the `Serilog` configuration section or the
+`configure` callback of `AddStepUpLogging`.
+
+## Remove `UseSerilogRequestLogging`
+
+**What changed.** An app's own `app.UseSerilogRequestLogging(...)` or `services.Configure<RequestLoggingOptions>(...)`
+no longer changes the completion event of `UseStepUpRequestLogging()`. Before 10.3.0, Serilog.AspNetCore handed one
+shared options instance to both middlewares, so the last configuration won for both: the completion event could carry
+the app's unredacted `Authorization`, query string, headers or body and lose the library's redacted fields and level.
+
+**Migrate.** Remove `UseSerilogRequestLogging` and any `Configure<RequestLoggingOptions>`. A kept
+`UseSerilogRequestLogging` still writes a second completion event per request, with its own fields and no redaction.
+Move what its `EnrichDiagnosticContext` added to `IDiagnosticContext.Set` calls in your endpoints or middleware, which
+the library's completion event carries.
+
+The library writes one Warning naming `UseSerilogRequestLogging` the first time such a foreign completion event reaches
+its pipeline. It cannot see one written to a static `Log.Logger` it does not own (`SetStaticLogger` false, the
+default), so search the code for `UseSerilogRequestLogging` too.
+
+## Remove a bootstrap logger that writes to stdout
+
+A `Log.Logger = new LoggerConfiguration().WriteTo.Console().CreateBootstrapLogger()` kept from a plain Serilog setup
+writes plain text lines, such as "Starting web host", before the host is built. With `EnableConsoleLogging` and
+`ConsoleFormat` `Json` they land in the JSON stdout and break a collector that parses every line. Remove the bootstrap
+logger, or write it somewhere other than stdout, such as stderr or a file.
+
+## `RedactLogEventProperties` redacts nested values
+
+**What changed.** With `RedactLogEventProperties` on, `RedactionRegexes` also apply to the strings nested in a
+destructured object (`{@user}`), a sequence, a dictionary value and the structured `ExceptionDetail`. Until 10.2.0 only
+top-level string properties were redacted. A value with no match keeps its type and structure, and dictionary keys
+are never redacted. With the flag off nothing changes. See ADR 0022.
+
+**Migrate.** Nothing, unless a pattern is broad enough to match values you want to keep: check the exported fields of
+destructured objects and exception details for unexpected `[REDACTED]`, and narrow the pattern. A field nested under a
+`RedactionExemptProperties` name is redacted, because that list names top-level properties only.
+
+## `RedactLogEventProperties` redacts exception text
+
+**What changed.** With `RedactLogEventProperties` on, `RedactionRegexes` also apply to the message, stack trace and
+full text of a logged exception, in every output: `@x` in console and file, and the OTLP `exception.message` and
+`exception.stacktrace`. Until 10.2.0 the exception text was exported unredacted. An event whose exception holds a match
+is exported with a replacement exception, so its OTLP `exception.type` is `Lukdrasil.StepUpLogging.RedactedException`;
+the original type name stays at the start of the exception text. An exception with no match is exported unchanged.
+With the flag off nothing changes. See ADR 0022.
+
+**Migrate.** If a dashboard or alert groups by `exception.type`, expect `Lukdrasil.StepUpLogging.RedactedException`
+on events where something was redacted, and find the original type at the start of `exception.stacktrace`. Check
+that no pattern is broad enough to match ordinary exception text, such as type names or file paths.
+
+## Sensitive query parameters are masked, `code` included
+
+**What changed.** The values of sensitive query parameters are masked as `[REDACTED]`, name kept, in every query the
+library writes for an inbound request: the completion event `QueryString`, the request summary and the `QueryString`
+of `Microsoft.AspNetCore.Hosting.Diagnostics` events. This happens with no
+`RedactionRegexes` configured. Before 10.3.0, `?password=hunter2&token=abc` was exported unchanged. The built-in list is
+`password`, `passwd`, `pwd`, `secret`, `client_secret`, `token`, `access_token`, `refresh_token`, `id_token`, `api_key`, `apikey`, `code`, `sig`, `signature`, `X-Amz-Signature`, `X-Amz-Credential`, `X-Amz-Security-Token`. Names match decoded, ignoring case. `RedactionRegexes` still apply after the masking. The `LogRequest` span's
+`http.target` carries the redacted path only, as before.
+
+`code` is on the list because OAuth authorization codes travel in it, so a `?code=` your app uses for something else,
+such as a discount code, is masked too.
+
+**Migrate.** Nothing, unless you need a listed parameter in clear. `SensitiveQueryParameters` replaces the built-in list,
+so name every parameter you still want masked:
+
+```json
+{
+  "SerilogStepUp": {
+    "SensitiveQueryParameters": [ "password", "passwd", "pwd", "secret", "client_secret", "token", "access_token",
+      "refresh_token", "id_token", "api_key", "apikey", "sig", "signature", "X-Amz-Signature", "X-Amz-Credential",
+      "X-Amz-Security-Token" ]
+  }
+}
+```
+
+To mask a parameter of your own and keep the built-in list, use `AdditionalSensitiveQueryParameters`. A blank entry in
+either option fails startup. The startup report names the effective list (`sensitive query parameters ...`).
+
+# Migrating to v10.2.0
+
+## Factory clients log the values of visible outbound headers
+
+**What changed.** The header Trace events of `IHttpClientFactory` clients (EventId 102 and 103) show the values of the
+visible outbound headers, such as `User-Agent`, `Content-Type`, `Retry-After` and `X-Request-Id`. Until 10.1.0 every
+value was logged as `*`. Every header that is not on the list, and every sensitive header, is still logged as `*`.
+`WWW-Authenticate` is no longer a sensitive header, so it can be made visible. These events are written at `Trace`, so
+they reach your logs only if you lowered the export level of `System.Net.Http.HttpClient` to `Verbose` and the
+step-up level (`StepUpLevel`) or the Diagnostic level (`DiagnosticLevel`) is `Verbose`. See
+CONFIGURATION.md, "Outbound header values".
+
+**Why.** A failed outgoing call should show which client made it, what the upstream answered with and how to find the
+call in the upstream's logs. See ADR 0048.
+
+**Migrate.** Nothing, unless your log reviewers expect only `*`. To restore the previous output:
+
+```json
+{ "SerilogStepUp": { "VisibleOutboundHeaders": [] } }
+```
+
+The values of visible headers do not pass through `RedactionRegexes` unless `RedactLogEventProperties` is on. A client
+that sets its own `RedactLoggedHeaders` keeps its choice, except that sensitive headers stay masked. A consumer's own
+`ConfigureHttpClientDefaults(b => b.RedactLoggedHeaders(...))` wins over the library default only when it is registered
+after `AddStepUpLogging`; registered before, the library default wins. To set one rule for every client, set
+`VisibleOutboundHeaders` instead.
+
 # Migrating to v10.1.0
 
 ## `Serilog:AuditTo` sinks sit behind the step-up
@@ -47,8 +206,8 @@ metrics and the health check said so. Those are unchanged.
 **Why.** An operation without an audit record should not succeed unnoticed. See ADR 0046.
 
 **Migrate.** Check that each audited operation may fail here: audit before the commit or inside the transaction, and
-do not swallow the exception. Map it to a response, for example `503` with `Retry-After`; the README section "When the
-spool is full" has a handler. Background work that audits sees the exception too. An application that wrapped the sink
+do not swallow the exception. Map it to a response, for example `503` with `Retry-After`; the section "When the
+spool is full" of docs/audit-logging.md has a handler. Background work that audits sees the exception too. An application that wrapped the sink
 to throw on `AuditWriteResult.Dropped` can remove the wrapper. A sink or test double that replaces or wraps the spool's
 after `AddEncryptedSpoolAuditSink` follows `FullSpoolBehavior` too, so returning `Dropped` from it throws.
 

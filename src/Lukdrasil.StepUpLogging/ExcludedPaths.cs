@@ -27,7 +27,21 @@ internal sealed class ExcludedPaths
     }
 
     internal bool Contains(string path)
-        => _exact.Contains(path) || _prefixes.Any(prefix =>
-            path.Equals(prefix, StringComparison.OrdinalIgnoreCase)
-            || path.StartsWith(prefix + "/", StringComparison.OrdinalIgnoreCase));
+    {
+        if (_exact.Contains(path))
+        {
+            return true;
+        }
+
+        foreach (var prefix in _prefixes)
+        {
+            if (path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                && (path.Length == prefix.Length || path[prefix.Length] == '/'))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }

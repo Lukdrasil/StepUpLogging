@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using Serilog.Events;
 
 namespace Lukdrasil.StepUpLogging;
@@ -12,12 +13,27 @@ internal sealed class StepUpSettings
 {
     private static readonly string[] BuiltInSensitiveHeaders =
     [
-        "Authorization", "Cookie", "X-API-Key", "X-Auth-Token", "X-Access-Token",
-        "Authorization-Token", "Proxy-Authorization", "WWW-Authenticate", "Sec-WebSocket-Key"
+        "Authorization", "Cookie", "Set-Cookie", "X-API-Key", "X-Auth-Token", "X-Access-Token", "Authorization-Token",
+        "Proxy-Authorization", "Proxy-Authenticate", "Authentication-Info", "X-Amz-Security-Token", "Sec-WebSocket-Key"
     ];
 
     // Redacted in the logged headers unless the client IP mode of the request is Full (ADR 0042 D5, ADR 0044).
     private static readonly string[] ClientIpHeaders = ["X-Forwarded-For", "Forwarded", "X-Real-IP", "X-Original-For"];
+
+    // The outbound headers whose values factory clients log (ADR 0048 D1).
+    private static readonly string[] BuiltInVisibleOutboundHeaders =
+    [
+        "User-Agent", "Accept", "Content-Type", "Content-Length", "traceparent", "X-Request-Id", "X-Correlation-Id",
+        "Request-Id", "Date", "Allow", "Retry-After", "RateLimit", "RateLimit-Policy", "X-RateLimit-Limit",
+        "X-RateLimit-Remaining", "X-RateLimit-Reset", "Server", "Via"
+    ];
+
+    // The query parameters whose values are masked when SensitiveQueryParameters is not configured.
+    private static readonly string[] BuiltInSensitiveQueryParameters =
+    [
+        "password", "passwd", "pwd", "secret", "client_secret", "token", "access_token", "refresh_token", "id_token",
+        "api_key", "apikey", "code", "sig", "signature", "X-Amz-Signature", "X-Amz-Credential", "X-Amz-Security-Token"
+    ];
 
     private readonly ClientIpMode _clientIpLogging;
     private readonly ClientIpMode _clientErrorIpLogging;
@@ -43,6 +59,10 @@ internal sealed class StepUpSettings
         _clientErrorIpLogging = (ClientIpMode)Math.Max((int)options.ClientIpLogging, (int)options.ClientIpLoggingOnClientError);
         _sensitiveHeaders = SensitiveHeadersUnder(_clientIpLogging, options.AdditionalSensitiveHeaders);
         _clientErrorSensitiveHeaders = SensitiveHeadersUnder(_clientErrorIpLogging, options.AdditionalSensitiveHeaders);
+        VisibleOutboundHeaders = new HashSet<string>(options.VisibleOutboundHeaders ?? [], StringComparer.OrdinalIgnoreCase);
+        SensitiveQueryParameters = FrozenSet.Create(
+            StringComparer.OrdinalIgnoreCase,
+            [.. options.SensitiveQueryParameters ?? BuiltInSensitiveQueryParameters, .. options.AdditionalSensitiveQueryParameters ?? []]);
         ActivityInstrumentation = options.EnableActivityInstrumentation;
         TrustForwardedHeaders = options.TrustForwardedHeaders;
         ClientIpAudit = options.ClientIpAudit;
@@ -102,6 +122,21 @@ internal sealed class StepUpSettings
     /// </summary>
     internal IReadOnlySet<string> SensitiveHeadersFor(int status) => IsClientError(status) ? _clientErrorSensitiveHeaders : _sensitiveHeaders;
 
+    /// <summary>The outbound headers whose values the header logs of factory clients show (ADR 0048 D1), compared ignoring case.</summary>
+    internal IReadOnlySet<string> VisibleOutboundHeaders { get; }
+
+    /// <summary>
+    /// The headers no factory client shows (ADR 0048 D3): the built-in sensitive headers, the client IP headers unless
+    /// <c>ClientIpLogging</c> is <see cref="ClientIpMode.Full"/>, plus <see cref="StepUpLoggingOptions.AdditionalSensitiveHeaders"/>.
+    /// </summary>
+    internal IReadOnlySet<string> OutboundSensitiveHeaders => _sensitiveHeaders;
+
+    /// <summary>
+    /// The sensitive query parameters: <see cref="StepUpLoggingOptions.SensitiveQueryParameters"/>, else the built-in
+    /// list, plus <see cref="StepUpLoggingOptions.AdditionalSensitiveQueryParameters"/>, compared ignoring case.
+    /// </summary>
+    internal FrozenSet<string> SensitiveQueryParameters { get; }
+
     /// <summary>
     /// The client IP mode of the logs for a request answered with <paramref name="status"/>: on a client error
     /// request (400 to 499) the higher of <c>ClientIpLogging</c> and <c>ClientIpLoggingOnClientError</c> (ADR 0044),
@@ -142,6 +177,7 @@ internal sealed class StepUpSettings
     {
         options.ExcludePaths ??= ["/healthz", "/metrics", "/health"];
         options.ExcludePaths = [.. options.ExcludePaths, .. options.AdditionalExcludePaths ?? []];
+        options.VisibleOutboundHeaders = NonBlank([.. options.VisibleOutboundHeaders ?? BuiltInVisibleOutboundHeaders, .. options.AdditionalVisibleOutboundHeaders ?? []]);
         options.NeverStepUpCategories ??= ["Microsoft.EntityFrameworkCore.Database.Command"];
         options.RedactionExemptProperties ??= [LogProperties.Jti, LogProperties.Sid];
         string[] textProperties = [LogProperties.Jti, "Method", "Path", "StatusCode", "ElapsedMs"];

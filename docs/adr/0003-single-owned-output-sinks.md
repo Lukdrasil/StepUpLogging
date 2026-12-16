@@ -66,3 +66,9 @@ a File path shared by both loggers does not throw / drop.
 
 > **Amended (2026-12-15, ADR 0047):** the sinks of `Serilog:AuditTo` are built once, in one logger both output loggers
 > write to. The bypass logger owns and disposes it.
+
+> **Amended (2026-12-16, release 10.3.0):** the sinks of `Serilog:WriteTo` are built the same way: once, in one logger
+> both output loggers write to, owned and disposed by the bypass logger. Point 2 of the addendum no longer applies to
+> them: two File sink instances on one path without `shared: true` interleaved their writes and corrupted lines, and
+> one instance needs no `shared: true`. The gated output still filters by the step-up switch before an event reaches
+> these sinks, and the bypass output does not. The library's own console, file and OTLP outputs are unchanged.

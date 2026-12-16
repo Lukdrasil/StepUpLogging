@@ -42,7 +42,7 @@ A few things to know:
 - **Names are case-insensitive.** `"baselevel"` works like `"BaseLevel"`. Level names are the Serilog ones: `Verbose`, `Debug`, `Information`, `Warning`, `Error`, `Fatal`.
 - **Invalid values stop the app.** The host refuses to start and the error names each bad key and the value it got (ADR 0007). A typo in a level name, a duration of 0 or a broken regex is caught at startup, not hours later.
 - **Options are read once at startup.** A change needs a restart.
-- **The startup report.** When the logger is built, the library writes one Information line with the effective configuration (mode, levels, outputs, client IP modes, request summary). It also writes a Warning for each key under `SerilogStepUp` that matches no option (often a typo), and a Warning for an option that has no effect. Examples: `ConsoleFormat` set while `EnableConsoleLogging` is false, `RedactLogEventProperties` set with no `RedactionRegexes`, or `RequestSummaryDetail` changed while no request summary is on, or `RequestSummaryOnError` set to `Omit` while `AlwaysLogRequestSummary` is false. It also warns when `StepUpLevel` or `DiagnosticLevel` is not more verbose than `BaseLevel`, because then stepping up changes nothing, and for each `Serilog:MinimumLevel:Override` that hides events the library would export.
+- **The startup report.** When the logger is built, the library writes one Information line with the effective configuration (mode, levels, outputs, client IP modes, request summary). It also writes a Warning for each key under `SerilogStepUp` that matches no option (often a typo), and a Warning for an option that has no effect. Examples: `ConsoleFormat` set while `EnableConsoleLogging` is false, `RedactLogEventProperties` set with no `RedactionRegexes`, or `RequestSummaryDetail` changed while no request summary is on, or `RequestSummaryOnError` set to `Omit` while `AlwaysLogRequestSummary` is false. It also warns when `StepUpLevel` or `DiagnosticLevel` is not more verbose than `BaseLevel`, because then stepping up changes nothing, for each `Serilog:MinimumLevel:Override` that hides events the library would export, and for each visible outbound header that is also a sensitive header. It also warns about each `Serilog:WriteTo` or `Serilog:AuditTo` entry that duplicates a library output: a `Console` sink while `EnableConsoleLogging` is true, an `OpenTelemetry` sink while `EnableOtlpExporter` is true. An entry nested in the `Args:configure` list of another entry, such as a `Console` inside `Async`, counts too, and the Warning names its full key, for example `Serilog:WriteTo:0:Args:configure:0`.
 
 The encrypted spool audit sink is the one exception. Its options are set only in code. See [Audit and the encrypted spool](#audit-and-the-encrypted-spool).
 
@@ -150,8 +150,21 @@ What `Recommended` does: these categories export only at `Warning` and above, ev
 | `Microsoft.EntityFrameworkCore.Infrastructure` | no |
 | `Npgsql.Command` | no |
 | `Yarp.ReverseProxy.Forwarder` | yes |
+| `Microsoft.Extensions.Diagnostics.HealthChecks` | yes, no floor |
 
 CORS and the YARP forwarder stay in the buffer because they often explain a failure.
+
+Health checks get no floor, so they export and stay in the buffer like your own code, but their `Error` and `Fatal` events never start a step-up, as if the prefix were in `NeverTriggerCategories`. .NET logs every `Unhealthy` result at `Error` on every probe, so one failing check would otherwise keep the service stepped up. A `CategoryFloors` entry for the prefix sets a floor and leaves this rule in place; only `None` removes it. Health checks get no root cutoff.
+
+Each prefix that is not kept in the buffer also gets a **root cutoff** (ADR 0049): below `Warning` the root logger drops its events before they are built, because nothing could export, hold or trigger on them. So `ILogger.IsEnabled` below `Warning` is `false` for those categories, and they cost almost nothing. A root cutoff is never stricter than the category options:
+
+- A `CategoryFloors` or `AlwaysExportCategories` key equal to or above the prefix (`System.Net.Http.HttpClient`, `System.Net.Http`) removes its cutoff. A `Verbose` floor for the prefix therefore makes `IsEnabled` true again.
+- A key below the prefix (`System.Net.Http.HttpClient.Keycloak`) keeps that key's sources uncut, and the rest of the prefix stays cut.
+- `FrameworkCategoryDefaults` `None`, `Mode` `AlwaysOn` and the `configure` hook of `AddStepUpLogging` cut nothing, so a sink added through the hook still sees every event. Diagnostic mode cuts nothing until it ends. A `DiagnosticExemptCategories` prefix still keeps its floor then: its events are built and dropped by the floor.
+- `Warning`, `Error` and `Fatal` are never cut.
+- A `Serilog:MinimumLevel:Override` entry for the prefix or a parent of it (`Microsoft.AspNetCore` for `Microsoft.AspNetCore.Hosting.Diagnostics`) removes the cutoff, so the entry governs, in Diagnostic mode too. An entry below the prefix governs its own sources, and the rest of the prefix stays cut.
+
+The startup summary names the cutoffs in effect, for example `root cutoffs Microsoft.AspNetCore.Hosting.Diagnostics Warning, ...`, or `root cutoffs none`.
 
 Example:
 
@@ -233,12 +246,19 @@ Example: an access log in the short format, without the health and readiness pro
 | Option | Type | Default | What it does |
 |---|---|---|---|
 | `RedactionRegexes` | string[] | `[]` | Regular expressions (text patterns) to redact. They are applied, ignoring case, to the request path, query string, headers, route values and request body. Each entry must be a valid regex. Keep the list short and each pattern narrow, because every pattern costs CPU on every request. |
-| `RedactLogEventProperties` | bool | `false` | Also applies `RedactionRegexes` to the string properties of your own log events, for example `logger.LogInformation("token={Token}", t)` (ADR 0022). It does not touch message text, so `$"token={t}"` (string interpolation) is never redacted. Do not put secrets in interpolated messages. Has no effect while `RedactionRegexes` is empty. |
+| `RedactLogEventProperties` | bool | `false` | Also applies `RedactionRegexes` to the string properties of your own log events, for example `logger.LogInformation("token={Token}", t)`, and to the strings nested in a destructured object (`{@user}`), a sequence, a dictionary value or the structured `ExceptionDetail`, and to the message, stack trace and full text of a logged exception (ADR 0022). A redacted exception is exported as a replacement exception, so the OTLP `exception.type` then shows `Lukdrasil.StepUpLogging.RedactedException`; the original type name stays at the start of the exception text. It does not touch dictionary keys or message text, so `$"token={t}"` (string interpolation) is never redacted. Do not put secrets in interpolated messages. Has no effect while `RedactionRegexes` is empty. |
 | `RedactionExemptProperties` | string[] or not set | not set, which means `["Jti", "Sid"]` | Property names that the patterns skip, for ids like `Jti` and `Sid` that a broad pattern (for example a bare UUID) would hide. Case-sensitive. A list you set replaces the default; `[""]` exempts nothing (ADR 0045). The request inputs (path, query, headers, route values, User-Agent, `X-Forwarded-For`, body) are always redacted whatever this list says (ADR 0031). |
-| `AdditionalSensitiveHeaders` | string[] | `[]` | Extra header names whose values are always hidden in the logged headers. Case-insensitive. |
+| `AdditionalSensitiveHeaders` | string[] | `[]` | Extra header names whose values are always masked in the logged headers, of inbound requests and of outgoing calls. Case-insensitive. |
+| `SensitiveQueryParameters` | string[] or not set | not set, which means the built-in list below | Query parameters whose values are masked as `[REDACTED]`, name kept, in every query logged for an inbound request: the completion event `QueryString`, the request summary and the ASP.NET Core hosting events' `QueryString`. Matched on the decoded name, ignoring case. Runs before `RedactionRegexes`, with or without them. A list you set replaces the built-in one, and `[]` masks none. A blank entry fails startup. |
+| `AdditionalSensitiveQueryParameters` | string[] | `[]` | Query parameters added to `SensitiveQueryParameters`. Use it to add a parameter and keep the built-in list. A blank entry fails startup. |
+| `VisibleOutboundHeaders` | string[] or not set | not set, which means the built-in list below | Headers whose values the header logs of `IHttpClientFactory` clients show. Every other value is logged as `*`. Case-insensitive, blank entries ignored. A list you set replaces the built-in one, and `[]` masks every value, as before 10.2.0. A sensitive header stays masked even when listed. See [Outbound header values](#outbound-header-values). |
+| `AdditionalVisibleOutboundHeaders` | string[] | not set (adds nothing) | Headers added to `VisibleOutboundHeaders`. Use it to add a header and keep the built-in list without repeating it. |
 
-These headers are always hidden, whatever you configure:
-`Authorization`, `Cookie`, `X-API-Key`, `X-Auth-Token`, `X-Access-Token`, `Authorization-Token`, `Proxy-Authorization`, `WWW-Authenticate`, `Sec-WebSocket-Key`.
+These headers are always masked, in both directions, whatever you configure:
+`Authorization`, `Cookie`, `Set-Cookie`, `X-API-Key`, `X-Auth-Token`, `X-Access-Token`, `Authorization-Token`, `Proxy-Authorization`, `Proxy-Authenticate`, `Authentication-Info`, `X-Amz-Security-Token`, `Sec-WebSocket-Key`. The client IP headers (`X-Forwarded-For`, `Forwarded`, `X-Real-IP`, `X-Original-For`) are masked too, unless the client IP mode is `Full` (see [Client IP](#client-ip)).
+
+These query parameters are masked unless you set `SensitiveQueryParameters`:
+`password`, `passwd`, `pwd`, `secret`, `client_secret`, `token`, `access_token`, `refresh_token`, `id_token`, `api_key`, `apikey`, `code`, `sig`, `signature`, `X-Amz-Signature`, `X-Amz-Credential`, `X-Amz-Security-Token`. `code` is on the list because OAuth authorization codes travel in it. If your app uses `code` for something harmless, set `SensitiveQueryParameters` to the list without it. The startup report names the effective list.
 
 Example: hide e-mail addresses and an API key header of your own, and keep an `OrderId` property of your own events in clear. A list you set replaces the default, so it names `Jti` and `Sid` again.
 
@@ -249,6 +269,27 @@ Example: hide e-mail addresses and an API key header of your own, and keep an `O
     "RedactLogEventProperties": true,
     "RedactionExemptProperties": [ "Jti", "Sid", "OrderId" ],
     "AdditionalSensitiveHeaders": [ "X-Partner-Key" ]
+  }
+}
+```
+
+### Outbound header values
+
+Since .NET 9 an `IHttpClientFactory` client logs each request and response header value in its header Trace events (EventId 102 and 103) as `*`. The library sets a default for every client: the values of the visible outbound headers are shown, and every other value stays `*` (ADR 0048). The built-in list:
+`User-Agent`, `Accept`, `Content-Type`, `Content-Length`, `traceparent`, `X-Request-Id`, `X-Correlation-Id`, `Request-Id`, `Date`, `Allow`, `Retry-After`, `RateLimit`, `RateLimit-Policy`, `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`, `Server`, `Via`.
+
+- **A client's own choice wins.** A client that calls `RedactLoggedHeaders` replaces the library default, whether it is registered before or after `AddStepUpLogging`. Your own `ConfigureHttpClientDefaults(b => b.RedactLoggedHeaders(...))` wins only when it is registered after `AddStepUpLogging`; registered before, the library default wins.
+- **Sensitive headers stay masked.** Whatever a client or `VisibleOutboundHeaders` says, the sensitive headers above are logged as `*`. The startup report warns about each visible header that is also sensitive.
+- **The library's own clients** (the audit client and the OTLP exporter clients) keep .NET's default and log every value as `*`.
+- **No pattern redaction.** A visible header's value is logged as it is. `RedactionRegexes` apply to it only when `RedactLogEventProperties` is on.
+- **Export.** These are `Trace` events (Serilog `Verbose`) of `System.Net.Http.HttpClient`, which `FrameworkCategoryDefaults` `Recommended` floors at `Warning`. They are exported only when a `CategoryFloors` entry or Diagnostic mode lowers that floor and the level is at `Verbose`: a `"System.Net.Http.HttpClient": "Verbose"` floor with `StepUpLevel` `Verbose` (during a step-up, or always with `Mode` `AlwaysOn`), or `Diagnostic` mode with `DiagnosticLevel` `Verbose`.
+
+Example: also show a vendor request id and the 401 challenge of an upstream.
+
+```json
+{
+  "SerilogStepUp": {
+    "AdditionalVisibleOutboundHeaders": [ "x-ms-request-id", "WWW-Authenticate" ]
   }
 }
 ```
@@ -538,7 +579,7 @@ OTEL_SERVICE_NAME=orders-api
 
 The library also reads the standard `Serilog` section with Serilog's own configuration reader. A few keys behave in a special way:
 
-- **`Serilog:WriteTo`**. Sinks declared here are attached behind the step-up gate, so they get the same events as the library's own outputs (ADR 0005).
+- **`Serilog:WriteTo`**. Sinks declared here are attached behind the step-up gate, so they get the same events as the library's own outputs (ADR 0005). Each entry is built once and receives both the gated and the bypass events, so a File sink needs no `shared: true` (ADR 0003).
 - **`Serilog:AuditTo`**. Sinks declared here are attached behind the step-up gate too, so they get the same events as `Serilog:WriteTo` (ADR 0047). An exception from such a sink goes to Serilog's `SelfLog` and does not reach the code that logged. For an audit trail that must not lose a record, use `IAuditLogger<T>`.
 - **`Serilog:Using`**. Names extra Serilog assemblies. In a Native AOT app, any config-only sink or enricher outside the library's own set must be listed here (ADR 0035).
 - **`Serilog:MinimumLevel:Default`** is replaced. The root always runs at `Verbose`, so the buffer and the trigger see every event. Use `BaseLevel` instead. `Serilog:MinimumLevel:Override` entries still apply, and still reload when the file changes (ADR 0012). An override can only make a category quieter: the event it drops never reaches the step-up, the buffer or the trigger. The startup report warns about each override that hides events the library would export (ADR 0047). Use `CategoryFloors` instead; a floor cannot go above `Warning`, so keep an `Error` or `Fatal` override only for a category whose errors must not be logged.

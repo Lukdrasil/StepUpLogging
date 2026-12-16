@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
+using System.Linq;
 using System.Threading;
 using Serilog;
 using Serilog.Core;
@@ -52,15 +53,17 @@ public sealed class StepUpLoggingController : IDisposable
     /// <summary>
     /// Creates a controller. Ownership of <paramref name="summaryLogger"/>, the bypass logger for summaries and
     /// Warnings, transfers to the controller: <see cref="Dispose"/> disposes it. <paramref name="timeProvider"/> times
-    /// the step-down, the rate limit, the cap, the cooldown and the Diagnostic window.
+    /// the step-down, the rate limit, the cap, the cooldown and the Diagnostic window. The controller owns one switch per
+    /// entry of <paramref name="rootCutoffs"/>.
     /// </summary>
-    internal StepUpLoggingController(StepUpSettings settings, Serilog.ILogger? summaryLogger, TimeProvider timeProvider)
+    internal StepUpLoggingController(StepUpSettings settings, Serilog.ILogger? summaryLogger, TimeProvider timeProvider, RootCutoff[]? rootCutoffs = null)
     {
         _settings = settings;
         _summaryLogger = summaryLogger;
         _time = timeProvider;
         _lastTriggerTimestamp = timeProvider.GetTimestamp();
         LevelSwitch = new LoggingLevelSwitch(settings.InitialLevel);
+        RootCutoffs = [.. (rootCutoffs ?? []).Select(c => (c, new LoggingLevelSwitch(c.Level)))];
         if (settings.Mode == StepUpMode.Diagnostic)
         {
             DiagnosticExpiresAt = StartDiagnostic();
@@ -76,6 +79,12 @@ public sealed class StepUpLoggingController : IDisposable
     public bool IsSteppedUp => _settings.CanStepUp ? IsDiagnosticActive || _isSteppedUp : _settings.Mode == StepUpMode.AlwaysOn;
 
     internal LoggingLevelSwitch LevelSwitch { get; }
+
+    /// <summary>
+    /// The root cutoffs with their switches (ADR 0049 D3, D4): at Verbose while Diagnostic mode is active, at the
+    /// cutoff's level otherwise.
+    /// </summary>
+    internal (RootCutoff Cutoff, LoggingLevelSwitch Switch)[] RootCutoffs { get; }
 
     /// <summary>The resolved <c>BaseLevel</c>, the floor the step-up raises from.</summary>
     internal LogEventLevel BaseLevel => _settings.BaseLevel;
@@ -100,11 +109,19 @@ public sealed class StepUpLoggingController : IDisposable
     /// </summary>
     internal Serilog.ILogger BypassLogger => _summaryLogger ?? Log.Logger;
 
+    /// <summary>Whether a bypass logger is attached: the pipeline built it, or the controller was built with one.</summary>
+    internal bool HasBypassLogger => _summaryLogger is not null;
+
     private DateTimeOffset StartDiagnostic()
     {
         lock (_gate)
         {
             Volatile.Write(ref _diagnosticActive, true);
+            foreach (var (_, cutoffSwitch) in RootCutoffs)
+            {
+                cutoffSwitch.MinimumLevel = LogEventLevel.Verbose;
+            }
+
             DiagnosticActiveCounter.Add(1);
             _diagnosticTimer = _time.CreateTimer(_ => EndDiagnostic(), null, _settings.DiagnosticDuration, Timeout.InfiniteTimeSpan);
             return _time.GetUtcNow() + _settings.DiagnosticDuration;
@@ -131,6 +148,11 @@ public sealed class StepUpLoggingController : IDisposable
 
             Volatile.Write(ref _diagnosticActive, false);
             LevelSwitch.MinimumLevel = _settings.BaseLevel;
+            foreach (var (cutoff, cutoffSwitch) in RootCutoffs)
+            {
+                cutoffSwitch.MinimumLevel = cutoff.Level;
+            }
+
             DiagnosticActiveCounter.Add(-1);
             BypassLogger.Warning("StepUp Diagnostic mode ended, running as Auto at {BaseLevel}", _settings.BaseLevel);
         }

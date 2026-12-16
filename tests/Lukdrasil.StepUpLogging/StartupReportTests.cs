@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using Microsoft.Extensions.Configuration;
 using Serilog.Events;
+using Serilog.Parsing;
 using DiagnosticHost = Lukdrasil.StepUpLogging.Tests.DiagnosticModeTests.DiagnosticHost;
 
 namespace Lukdrasil.StepUpLogging.Tests;
@@ -22,6 +23,47 @@ public class StartupReportTests
         Assert.Contains("BaseLevel Warning", text, StringComparison.Ordinal);
         Assert.Contains("StepUpLevel Information for 300 s", text, StringComparison.Ordinal);
         Assert.Contains("framework defaults Recommended", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Summary_NamesTheRootCutoffsInEffect()
+    {
+        using var run = Start(("CategoryFloors:Polly.Retry", "Debug"));
+
+        var text = Assert.Single(run.WithTemplate(StartupReport.SummaryTemplate)).RenderMessage();
+        Assert.Contains("; root cutoffs Microsoft.AspNetCore.Hosting.Diagnostics Warning, Microsoft.AspNetCore.Routing Warning,", text, StringComparison.Ordinal);
+        Assert.Contains(", Polly Warning, Polly.Retry Verbose, ", text, StringComparison.Ordinal);
+        Assert.Contains(", Npgsql.Command Warning; ", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Summary_LeavesOutTheCutoffsAUserSerilogOverrideReplaces()
+    {
+        using var run = StartWithSerilog([], ("MinimumLevel:Override:Microsoft.AspNetCore", "Warning"));
+
+        var text = Assert.Single(run.WithTemplate(StartupReport.SummaryTemplate)).RenderMessage();
+        Assert.DoesNotContain("Microsoft.AspNetCore.", text, StringComparison.Ordinal);
+        Assert.Contains("; root cutoffs System.Net.Http.HttpClient Warning, ", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Summary_WithTheConfigureHook_SaysNoRootCutoffs()
+    {
+        using var run = DiagnosticHost.Start([("Mode", "Auto")], registerFakeTime: false, builder => builder.AddStepUpLogging((_, _) => { }));
+
+        var text = Assert.Single(run.WithTemplate(StartupReport.SummaryTemplate)).RenderMessage();
+        Assert.Contains("; root cutoffs none; ", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("FrameworkCategoryDefaults", "None")]
+    [InlineData("Mode", "AlwaysOn")]
+    public void Summary_WithoutRootCutoffs_SaysNone(string key, string value)
+    {
+        using var run = Start((key, value));
+
+        var text = Assert.Single(run.WithTemplate(StartupReport.SummaryTemplate)).RenderMessage();
+        Assert.Contains("; root cutoffs none; ", text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -101,6 +143,33 @@ public class StartupReportTests
     }
 
     [Fact]
+    public void VisibleOutboundHeader_ThatIsSensitive_IsWarnedOnceAsStayingMasked()
+    {
+        using var run = Start(("VisibleOutboundHeaders:0", "User-Agent"), ("VisibleOutboundHeaders:1", "Authorization"), ("AdditionalVisibleOutboundHeaders:0", "authorization"));
+
+        var warning = Assert.Single(run.WithTemplate(StartupReport.UnusedOptionTemplate), e => e.RenderMessage().Contains("uthorization", StringComparison.Ordinal));
+        Assert.Equal(LogEventLevel.Warning, warning.Level);
+        Assert.Contains("stays masked", warning.RenderMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AdditionalVisibleOutboundHeader_ThatIsAClientIpHeaderUnderOff_IsWarnedByItsOption()
+    {
+        using var run = Start(("AdditionalVisibleOutboundHeaders:0", "X-Forwarded-For"));
+
+        var warning = Assert.Single(run.WithTemplate(StartupReport.UnusedOptionTemplate), e => e.RenderMessage().Contains("X-Forwarded-For", StringComparison.Ordinal));
+        Assert.StartsWith("AdditionalVisibleOutboundHeaders", warning.RenderMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void VisibleOutboundHeaders_WithoutASensitiveHeader_AreNotWarned()
+    {
+        using var run = Start(("AdditionalVisibleOutboundHeaders:0", "WWW-Authenticate"));
+
+        Assert.DoesNotContain(run.WithTemplate(StartupReport.UnusedOptionTemplate), e => e.RenderMessage().Contains("VisibleOutboundHeaders", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void SerilogOverride_IsWarnedByCategoryAndLevel()
     {
         using var run = StartWithSerilog([], ("MinimumLevel:Override:Microsoft", "Warning"), ("MinimumLevel:Override:MyApp.Chatty", "Error"));
@@ -150,6 +219,88 @@ public class StartupReportTests
         using var run = StartWithSerilog([], (key, level));
 
         Assert.Empty(run.WithTemplate(StartupReport.SerilogOverrideTemplate));
+    }
+
+    [Theory]
+    [InlineData("WriteTo:1:Name", "Console")]
+    [InlineData("WriteTo:1", "console")]
+    public void ConsoleWriteTo_WithTheConsoleOn_IsWarnedAsADuplicate(string key, string name)
+    {
+        using var run = StartWithSerilog([("EnableConsoleLogging", "true")], (key, name));
+
+        var warning = Assert.Single(run.WithTemplate(StartupReport.DuplicateOutputTemplate));
+        Assert.Equal("Serilog:WriteTo:1 duplicates the library's console output (EnableConsoleLogging is true): every event it receives is written twice. Remove the entry or set the option to false.", warning.RenderMessage());
+    }
+
+    [Fact]
+    public void DuplicateOutputTemplate_NamesEachPropertyOnce_SoSerilogBindsEveryArgument()
+    {
+        var names = new MessageTemplateParser().Parse(StartupReport.DuplicateOutputTemplate).Tokens.OfType<PropertyToken>().Select(t => t.PropertyName).ToList();
+
+        Assert.Equal(["Key", "Output", "Option"], names);
+    }
+
+    [Fact]
+    public void OpenTelemetryWriteTo_WithOtlpExportOn_IsWarnedAsADuplicate()
+    {
+        using var run = StartWithSerilog([("EnableOtlpExporter", "true")], ("WriteTo:Otlp:Name", "OpenTelemetry"), ("WriteTo:Otlp:Args:endpoint", "http://127.0.0.1:1"));
+
+        var warning = Assert.Single(run.WithTemplate(StartupReport.DuplicateOutputTemplate));
+        Assert.StartsWith("Serilog:WriteTo:Otlp duplicates the library's OTLP log export (EnableOtlpExporter is true)", warning.RenderMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ConsoleInsideAsyncWriteTo_WithTheConsoleOn_IsWarnedWithItsFullKey()
+    {
+        using var run = StartWithSerilog([("EnableConsoleLogging", "true")], ("WriteTo:1:Name", "Async"), ("WriteTo:1:Args:configure:0:Name", "Console"));
+
+        var warning = Assert.Single(run.WithTemplate(StartupReport.DuplicateOutputTemplate));
+        Assert.StartsWith("Serilog:WriteTo:1:Args:configure:0 duplicates the library's console output (EnableConsoleLogging is true)", warning.RenderMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OpenTelemetryNestedInTwoWrappers_WithOtlpExportOn_IsWarnedWithItsFullKey()
+    {
+        using var run = StartWithSerilog(
+            [("EnableOtlpExporter", "true")],
+            ("WriteTo:1:Name", "Async"),
+            ("WriteTo:1:Args:configure:0:Name", "Async"),
+            ("WriteTo:1:Args:configure:0:Args:configure:0:Name", "OpenTelemetry"),
+            ("WriteTo:1:Args:configure:0:Args:configure:0:Args:endpoint", "http://127.0.0.1:1"));
+
+        var warning = Assert.Single(run.WithTemplate(StartupReport.DuplicateOutputTemplate));
+        Assert.StartsWith("Serilog:WriteTo:1:Args:configure:0:Args:configure:0 duplicates the library's OTLP log export (EnableOtlpExporter is true)", warning.RenderMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ConsoleUnderAuditTo_WithTheConsoleOn_IsWarnedWithItsFullKey()
+    {
+        using var run = StartWithSerilog([("EnableConsoleLogging", "true")], ("AuditTo:0:Name", "Console"));
+
+        var warning = Assert.Single(run.WithTemplate(StartupReport.DuplicateOutputTemplate));
+        Assert.StartsWith("Serilog:AuditTo:0 duplicates the library's console output (EnableConsoleLogging is true)", warning.RenderMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NestedAndAuditToConsoleAndOpenTelemetry_WithBothLibraryOutputsOff_AreNotWarned()
+    {
+        using var run = StartWithSerilog(
+            [("EnableConsoleLogging", "false")],
+            ("WriteTo:1:Name", "Async"),
+            ("WriteTo:1:Args:configure:0:Name", "Console"),
+            ("WriteTo:1:Args:configure:1:Name", "OpenTelemetry"),
+            ("WriteTo:1:Args:configure:1:Args:endpoint", "http://127.0.0.1:1"),
+            ("AuditTo:0:Name", "Console"));
+
+        Assert.Empty(run.WithTemplate(StartupReport.DuplicateOutputTemplate));
+    }
+
+    [Fact]
+    public void ConsoleAndOpenTelemetryWriteTo_WithBothLibraryOutputsOff_AreNotWarned()
+    {
+        using var run = StartWithSerilog([("EnableConsoleLogging", "false")], ("WriteTo:1:Name", "Console"), ("WriteTo:2:Name", "OpenTelemetry"), ("WriteTo:2:Args:endpoint", "http://127.0.0.1:1"));
+
+        Assert.Empty(run.WithTemplate(StartupReport.DuplicateOutputTemplate));
     }
 
     [Fact]
@@ -224,6 +375,26 @@ public class StartupReportTests
 
         var summary = Assert.Single(run.WithTemplate(StartupReport.SummaryTemplate));
         Assert.Contains("client IP logs Prefix, on client error Off, audit Full", summary.RenderMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Summary_NamesTheBuiltInSensitiveQueryParameters()
+    {
+        using var run = Start();
+
+        var summary = Assert.Single(run.WithTemplate(StartupReport.SummaryTemplate));
+        Assert.Contains(
+            "; sensitive query parameters access_token, apikey, api_key, client_secret, code, id_token, passwd, password, pwd, refresh_token, secret, sig, signature, token, X-Amz-Credential, X-Amz-Security-Token, X-Amz-Signature; ",
+            summary.RenderMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Summary_NamesTheReplacedAndAddedSensitiveQueryParameters()
+    {
+        using var run = Start(("SensitiveQueryParameters:0", "password"), ("AdditionalSensitiveQueryParameters:0", "otp"));
+
+        var summary = Assert.Single(run.WithTemplate(StartupReport.SummaryTemplate));
+        Assert.Contains("; sensitive query parameters otp, password; ", summary.RenderMessage(), StringComparison.Ordinal);
     }
 
     [Fact]

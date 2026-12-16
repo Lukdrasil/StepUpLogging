@@ -4,7 +4,9 @@ using System.Text;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.Extensions.Options;
 using Serilog;
+using Serilog.AspNetCore;
 using Serilog.Events;
 
 namespace Lukdrasil.StepUpLogging;
@@ -12,9 +14,10 @@ namespace Lukdrasil.StepUpLogging;
 /// <summary>
 /// Inbound request logging: the request summary middleware, the early body buffering (ADR 0004), and the Serilog
 /// request completion event with its redacted path, query, route values, headers, client address, token id and,
-/// while stepped up or on a 5xx, the request body (ADR 0009, ADR 0011).
+/// while stepped up or on a 5xx, the request body (ADR 0009, ADR 0011). A completion event below Warning that
+/// <paramref name="gate"/> drops gets none of these fields; without a gate every completion event gets them.
 /// </summary>
-internal sealed class StepUpRequestLogging(StepUpSettings settings, StepUpLoggingController controller, CompiledRedactionPatterns patterns)
+internal sealed class StepUpRequestLogging(StepUpSettings settings, StepUpLoggingController controller, CompiledRedactionPatterns patterns, EnrichmentGate? gate = null)
 {
     // Read a margin beyond the limit so a secret straddling the cut still matches its pattern (ADR 0009 F2).
     private const int RedactionMargin = 256;
@@ -25,6 +28,11 @@ internal sealed class StepUpRequestLogging(StepUpSettings settings, StepUpLoggin
     private static readonly Meter Meter = new("StepUpLogging.RequestLogging", "1.0.0");
     private static readonly Counter<long> BodyCaptureCounter = Meter.CreateCounter<long>("request_body_captured_total", "count", "Number of requests with captured body");
     private static readonly Counter<long> RedactionCounter = Meter.CreateCounter<long>("request_redaction_applied_total", "count", "Number of requests with redaction applied");
+
+    // The request whose completion event LevelNotingThrow found dropped on this thread. Serilog calls GetLevel and
+    // then EnrichDiagnosticContext on the same thread with no await between them, so Enrich finds it there.
+    [ThreadStatic]
+    private static HttpContext? _dropped;
 
     private readonly RequestSummaryWriter _summaries = new(settings, patterns, controller);
 
@@ -41,7 +49,10 @@ internal sealed class StepUpRequestLogging(StepUpSettings settings, StepUpLoggin
             app.Use(BufferBody);
         }
 
-        app.UseSerilogRequestLogging(options =>
+        // Serilog configures the IOptions<RequestLoggingOptions> singleton and hands that one instance to every
+        // request logging middleware, so an app's own UseSerilogRequestLogging or Configure<RequestLoggingOptions>
+        // would change this one too. Without that service Serilog starts from a new instance.
+        new WithOwnRequestLoggingOptions(app).UseSerilogRequestLogging(options =>
         {
             options.Logger = logger;
             options.EnrichDiagnosticContext = Enrich;
@@ -63,13 +74,13 @@ internal sealed class StepUpRequestLogging(StepUpSettings settings, StepUpLoggin
     /// <see cref="CompletionReceipt"/> records (ADR 0043). An unhandled exception must not swallow the summary, since
     /// failing requests are the ones worth summarizing, so it is written with 500 and the exception rethrown.
     /// </summary>
-    internal async Task SummarizeAsync(HttpContext context, Func<Task> next)
+    internal async Task SummarizeAsync(HttpContext context, RequestDelegate next)
     {
         var start = Stopwatch.GetTimestamp();
         var receipt = OmitsSummaryOnError ? CompletionReceipt.Issue() : null;
         try
         {
-            await next();
+            await next(context);
         }
         catch
         {
@@ -89,14 +100,14 @@ internal sealed class StepUpRequestLogging(StepUpSettings settings, StepUpLoggin
     /// Enables buffering before the endpoint reads the body, so <see cref="Enrich"/> can rewind and re-read it at
     /// completion. Doing it at completion was too late: the body was already consumed from a non-buffered stream.
     /// </summary>
-    private static Task BufferBody(HttpContext context, Func<Task> next)
+    private static Task BufferBody(HttpContext context, RequestDelegate next)
     {
         if (HasBody(context.Request))
         {
             context.Request.EnableBuffering();
         }
 
-        return next();
+        return next(context);
     }
 
     private static bool HasBody(HttpRequest request) => request.Method is "POST" or "PUT" or "PATCH";
@@ -129,8 +140,17 @@ internal sealed class StepUpRequestLogging(StepUpSettings settings, StepUpLoggin
             context.Items[Threw] = true;
         }
 
-        return LevelOf(context, elapsedMs, exception);
+        var level = LevelOf(context, elapsedMs, exception);
+        _dropped = Drops(level) ? context : null;
+        return level;
     }
+
+    /// <summary>
+    /// Whether no sink can use a completion event of <paramref name="level"/> (ADR 0026). Warning and above are never
+    /// dropped here, so a failed request's event keeps its summary fields (ADR 0043).
+    /// </summary>
+    private bool Drops(LogEventLevel level)
+        => level < LogEventLevel.Warning && gate is not null && gate.Drops(level, CompletionReceipt.SourceContext);
 
     /// <summary>The status of the request: an unhandled exception is answered with 500, which is not on the response while it propagates.</summary>
     private static int StatusOf(HttpContext context)
@@ -147,15 +167,22 @@ internal sealed class StepUpRequestLogging(StepUpSettings settings, StepUpLoggin
 
     internal void Enrich(IDiagnosticContext diagnosticContext, HttpContext context)
     {
+        ForeignCompletionWarningSink.NoteOwnCompletion();
+        if (ReferenceEquals(_dropped, context))
+        {
+            _dropped = null;
+            return;
+        }
+
         using var activity = StartLogRequestActivity(context);
         var request = context.Request;
         var redactions = new RedactionNotes(settings.ActivityInstrumentation);
         CarrySummaryIfFailed(diagnosticContext, context);
 
         var path = ExcludedPaths.NormalizedPath(request);
-        var redactedPath = redactions.Redact(patterns, path, "path");
-        diagnosticContext.Set("RequestPath", redactedPath);
-        diagnosticContext.Set(LogProperties.QueryString, redactions.Redact(patterns, request.QueryString.Value ?? string.Empty, "query_string"));
+        var redactedPath = redactions.Noted(path, patterns.Redact(path), "path");
+        var query = request.QueryString.Value ?? string.Empty;
+        diagnosticContext.Set(LogProperties.QueryString, redactions.Noted(query, RequestQueryRedaction.Redact(query, settings.SensitiveQueryParameters, patterns), "query_string"));
         if (request.RouteValues.Count > 0)
         {
             diagnosticContext.Set(LogProperties.RouteParameters, RequestPathRedaction.RedactRouteValues(request.RouteValues, path, redactedPath, patterns, redactions.Note));
@@ -307,9 +334,9 @@ internal sealed class StepUpRequestLogging(StepUpSettings settings, StepUpLoggin
         private readonly List<string> _targets = [];
         private Activity? _activity;
 
-        internal string Redact(CompiledRedactionPatterns patterns, string value, string target)
+        /// <summary>Returns <paramref name="redacted"/>, noting <paramref name="target"/> when it differs from <paramref name="value"/>.</summary>
+        internal string Noted(string value, string redacted, string target)
         {
-            var redacted = patterns.Redact(value);
             if (!string.Equals(redacted, value, StringComparison.Ordinal))
             {
                 Note(target);
@@ -342,5 +369,31 @@ internal sealed class StepUpRequestLogging(StepUpSettings settings, StepUpLoggin
             _activity.Dispose();
             return true;
         }
+    }
+
+    /// <summary>
+    /// <paramref name="app"/> with application services that do not resolve <see cref="IOptions{RequestLoggingOptions}"/>,
+    /// so <c>UseSerilogRequestLogging</c> builds its middleware, activated from the app's services, on options of its own.
+    /// </summary>
+    private sealed class WithOwnRequestLoggingOptions(IApplicationBuilder app) : IApplicationBuilder, IServiceProvider
+    {
+        public IServiceProvider ApplicationServices
+        {
+            get => this;
+            set => app.ApplicationServices = value;
+        }
+
+        public IFeatureCollection ServerFeatures => app.ServerFeatures;
+
+        public IDictionary<string, object?> Properties => app.Properties;
+
+        public object? GetService(Type serviceType)
+            => serviceType == typeof(IOptions<RequestLoggingOptions>) ? null : app.ApplicationServices.GetService(serviceType);
+
+        public IApplicationBuilder Use(Func<RequestDelegate, RequestDelegate> middleware) => app.Use(middleware);
+
+        public IApplicationBuilder New() => app.New();
+
+        public RequestDelegate Build() => app.Build();
     }
 }

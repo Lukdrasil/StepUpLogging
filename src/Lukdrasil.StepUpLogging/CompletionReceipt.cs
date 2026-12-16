@@ -47,6 +47,7 @@ internal sealed class CompletionReceipt
         }
     }
 
-    private static bool IsCompletion(LogEvent logEvent)
+    /// <summary>Whether <paramref name="logEvent"/> has the completion event's <c>SourceContext</c>.</summary>
+    internal static bool IsCompletion(LogEvent logEvent)
         => logEvent.Properties.TryGetValue("SourceContext", out var value) && value is ScalarValue { Value: SourceContext };
 }

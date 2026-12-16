@@ -31,6 +31,9 @@ public class BenchmarkSmokeTests
         "SideSinkBenchmarks",
         "RequestSummaryBenchmarks",
         "RequestFieldBenchmarks",
+        "FrameworkEventBenchmarks",
+        "OutboundCallBenchmarks",
+        "ThrowContextBenchmarks",
     ];
 
     public static TheoryData<string> SmokeRunClasses => new(SmokeRunClassNames);

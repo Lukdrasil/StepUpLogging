@@ -181,19 +181,36 @@ public static class StepUpLoggingExtensions
         builder.Services.TryAddEnumerable(
             ServiceDescriptor.Singleton<IValidateOptions<StepUpLoggingOptions>>(new StepUpLoggingOptionsValidator(configSectionName)));
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IHttpMessageHandlerBuilderFilter, OutboundRequestSummaryFilter>());
+        builder.Services.ConfigureHttpClientDefaults(client =>
+            client.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IConfigureOptions<HttpClientFactoryOptions>, HttpClientHeaderLogging>()));
+        builder.Services.TryAddEnumerable(
+            ServiceDescriptor.Singleton<IPostConfigureOptions<HttpClientFactoryOptions>, HttpClientHeaderLogging>());
 
         builder.Services.ConfigureOpenTelemetryMeterProvider(metrics =>
             metrics.AddStepUpLoggingMeters());
 
         builder.Services.AddSingleton(sp => new StepUpSettings(sp.GetRequiredService<IOptions<StepUpLoggingOptions>>().Value));
         builder.Services.AddSingleton(sp => CompiledRedactionPatterns.From(sp.GetRequiredService<StepUpSettings>().Options));
-        builder.Services.AddSingleton(sp => new StepUpLoggingController(
-            sp.GetRequiredService<StepUpSettings>(), null, sp.GetService<TimeProvider>() ?? TimeProvider.System));
+        builder.Services.AddSingleton(sp =>
+        {
+            var settings = sp.GetRequiredService<StepUpSettings>();
+            // With the configure hook a consumer root sink sees every event, so the root cuts none (ADR 0049).
+            return new StepUpLoggingController(settings, null, sp.GetService<TimeProvider>() ?? TimeProvider.System,
+                configure is null ? settings.Categories.RootCutoffs(StepUpPipeline.SerilogOverrideKeys(builder.Configuration)) : []);
+        });
+        // The pipeline and the request middleware resolve this one gate. A later AddStepUpLogging call replaces it
+        // together with the AddSerilog callback below, so both always follow the same call's configure hook.
+        builder.Services.AddSingleton(sp =>
+        {
+            var settings = sp.GetRequiredService<StepUpSettings>();
+            return EnrichmentGate.For(sp.GetRequiredService<StepUpLoggingController>().LevelSwitch, settings.StepUpLevel, settings.Categories, configure);
+        });
 
         builder.Services.AddSerilog((services, lc) =>
             new StepUpPipeline(builder, services.GetRequiredService<StepUpSettings>(), services.GetRequiredService<CompiledRedactionPatterns>(), logFilePath)
                 .Configure(lc, services.GetRequiredService<StepUpLoggingController>(), services, configure, optionsSection),
             preserveStaticLogger: !atRegistration.SetStaticLogger, writeToProviders: false);
+        builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, ReplacedPipelineCheck>());
 
         return builder;
     }
@@ -229,10 +246,16 @@ public static class StepUpLoggingExtensions
     /// Integrates with StepUp logging to capture detailed request information when logging is stepped-up (on errors).
     /// Request completion events go to the DI <see cref="Serilog.ILogger"/>, not to the static <c>Log.Logger</c>.
     /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// The StepUp logging pipeline was not built because an <c>AddSerilog</c> or <c>UseSerilog</c> registered after
+    /// <c>AddStepUpLogging</c> replaced it.
+    /// </exception>
     public static IApplicationBuilder UseStepUpRequestLogging(this IApplicationBuilder app)
     {
         var services = app.ApplicationServices;
-        new StepUpRequestLogging(services.GetRequiredService<StepUpSettings>(), services.GetRequiredService<StepUpLoggingController>(), services.GetRequiredService<CompiledRedactionPatterns>())
+        ReplacedPipelineCheck.ThrowIfReplaced(services);
+
+        new StepUpRequestLogging(services.GetRequiredService<StepUpSettings>(), services.GetRequiredService<StepUpLoggingController>(), services.GetRequiredService<CompiledRedactionPatterns>(), services.GetService<EnrichmentGate>())
             .UseIn(app, services.GetService<Serilog.ILogger>());
         return app;
     }

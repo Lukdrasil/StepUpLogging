@@ -62,10 +62,14 @@ public class PipelineRoutingTests
             };
 
             Controller = new StepUpLoggingController(opts);
+            var settings = new StepUpSettings(opts);
+            var services = new ServiceCollection()
+                .AddSingleton(EnrichmentGate.For(Controller.LevelSwitch, settings.StepUpLevel, settings.Categories, configure: null))
+                .BuildServiceProvider();
 
             var lc = new LoggerConfiguration();
-            new StepUpPipeline(builder, new StepUpSettings(opts), new CompiledRedactionPatterns([]), null)
-                .Configure(lc, Controller, new ServiceCollection().BuildServiceProvider(), configure: null, builder.Configuration.GetSection("SerilogStepUp"));
+            new StepUpPipeline(builder, settings, new CompiledRedactionPatterns([]), null)
+                .Configure(lc, Controller, services, configure: null, builder.Configuration.GetSection("SerilogStepUp"));
             _root = lc.CreateLogger();
         }
 

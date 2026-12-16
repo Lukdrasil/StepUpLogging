@@ -77,7 +77,7 @@ public class EnrichmentGateTests
     public void For_WithConfigureHook_NeedsDebug()
     {
         var needs = EnrichmentGate.For(
-            new LoggingLevelSwitch(LogEventLevel.Warning), LogEventLevel.Information, (_, _) => { });
+            new LoggingLevelSwitch(LogEventLevel.Warning), LogEventLevel.Information, new CategoryPolicy(new StepUpLoggingOptions()), (_, _) => { }).Needs;
 
         Assert.True(needs(Event(LogEventLevel.Debug)));
     }
@@ -86,7 +86,7 @@ public class EnrichmentGateTests
     public void For_WithoutRootSinks_SkipsDebug()
     {
         var needs = EnrichmentGate.For(
-            new LoggingLevelSwitch(LogEventLevel.Warning), LogEventLevel.Information, configure: null);
+            new LoggingLevelSwitch(LogEventLevel.Warning), LogEventLevel.Information, new CategoryPolicy(new StepUpLoggingOptions()), configure: null).Needs;
 
         Assert.False(needs(Event(LogEventLevel.Debug)));
         Assert.True(needs(Event(LogEventLevel.Warning)));

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -8,7 +9,9 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
+using Serilog.Events;
 
 namespace Lukdrasil.StepUpLogging.Tests;
 
@@ -260,6 +263,53 @@ public class FrameworkCategoryDefaultsTests
             "FCD_DIAG_EXEMPT_ROUTING_INFO");
 
         Assert.Equal(0, counts["FCD_DIAG_EXEMPT_ROUTING_INFO"]);
+    }
+
+    [Theory]
+    [InlineData("Recommended", false)]
+    [InlineData("None", true)]
+    public async Task UnhealthyHealthCheck_ProbedRepeatedly_ExportsEachErrorResult_AndStepsUpOnlyWithoutTheDefaults(string preset, bool expectSteppedUp)
+    {
+        const int probes = 5;
+        var captureKey = Guid.NewGuid().ToString("N");
+        try
+        {
+            var builder = TestHosts.NewBuilder();
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [PresetKey] = preset,
+                ["SerilogStepUp:Mode"] = "Auto",
+                ["SerilogStepUp:BaseLevel"] = "Warning",
+                ["Serilog:Using:0"] = typeof(KeyedCaptureSink).Assembly.GetName().Name,
+                ["Serilog:WriteTo:0:Name"] = nameof(KeyedCaptureSink.StepUpCapture),
+                ["Serilog:WriteTo:0:Args:key"] = captureKey,
+            });
+            builder.Services.AddHealthChecks().AddCheck("failing", () => HealthCheckResult.Unhealthy("FCD_UNHEALTHY"));
+            builder.AddStepUpLogging();
+
+            bool steppedUp;
+            using (var host = builder.Build())
+            {
+                var controller = host.Services.GetRequiredService<StepUpLoggingController>();
+                var health = host.Services.GetRequiredService<HealthCheckService>();
+                for (var i = 0; i < probes; i++)
+                {
+                    await health.CheckHealthAsync(TestContext.Current.CancellationToken);
+                }
+
+                SpinWait.SpinUntil(() => controller.IsSteppedUp, expectSteppedUp ? 2000 : 500);
+                steppedUp = controller.IsSteppedUp;
+            }
+
+            Assert.Equal(expectSteppedUp, steppedUp);
+            Assert.Equal(probes, KeyedCaptureSink.Events(captureKey).Count(e =>
+                e.Level == LogEventLevel.Error
+                && e.Properties.GetValueOrDefault("SourceContext")?.ToString().Trim('"') == "Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService"));
+        }
+        finally
+        {
+            KeyedCaptureSink.Forget(captureKey);
+        }
     }
 
     private static Dictionary<string, int> Run(

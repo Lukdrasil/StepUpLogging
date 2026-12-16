@@ -10,21 +10,23 @@ internal sealed class OutboundRequestSummaryHandler(string clientName, RequestSu
 {
     /// <inheritdoc />
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        => ObserveAsync(request, () => base.SendAsync(request, cancellationToken));
+        => ObserveAsync(request, cancellationToken, synchronous: false);
 
     /// <inheritdoc />
-    /// <remarks>The inner call completes before <see cref="ObserveAsync"/> awaits it, so this never blocks on a task.</remarks>
+    /// <remarks>With <c>synchronous</c> set <see cref="ObserveAsync"/> awaits nothing, so this never blocks on a task.</remarks>
     protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken)
-        => ObserveAsync(request, () => Task.FromResult(base.Send(request, cancellationToken))).GetAwaiter().GetResult();
+        => ObserveAsync(request, cancellationToken, synchronous: true).GetAwaiter().GetResult();
 
-    private async Task<HttpResponseMessage> ObserveAsync(HttpRequestMessage request, Func<Task<HttpResponseMessage>> send)
+    private async Task<HttpResponseMessage> ObserveAsync(HttpRequestMessage request, CancellationToken cancellationToken, bool synchronous)
     {
         var start = Stopwatch.GetTimestamp();
         HttpResponseMessage? response = null;
         Exception? failure = null;
         try
         {
-            response = await send().ConfigureAwait(false);
+            response = synchronous
+                ? base.Send(request, cancellationToken)
+                : await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
             return response;
         }
         catch (Exception ex)

@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Text.Json;
 using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -221,6 +224,85 @@ public class ConfigWriteToGatingTests
     }
 
     [Fact]
+    public void ConfigFileSinkWithoutShared_KeepsEveryLineWhole_UnderConcurrentGatedAndBypassWrites()
+    {
+        const int perPath = 500;
+        var tempFile = Path.Combine(Path.GetTempPath(), $"stepup-unshared-{Guid.NewGuid():N}.json");
+
+        try
+        {
+            var builder = TestHosts.NewBuilder();
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["SerilogStepUp:EnablePreErrorBuffering"] = "false",
+                ["SerilogStepUp:BaseLevel"] = "Warning",
+                ["Serilog:Using:0"] = "Serilog.Sinks.File",
+                ["Serilog:WriteTo:0:Name"] = "File",
+                ["Serilog:WriteTo:0:Args:path"] = tempFile,
+                ["Serilog:WriteTo:0:Args:formatter"] = "Serilog.Formatting.Compact.CompactJsonFormatter, Serilog.Formatting.Compact",
+            });
+            builder.AddStepUpLogging();
+
+            using (var host = builder.Build())
+            {
+                var logger = host.Services.GetRequiredService<Serilog.ILogger>();
+                var immediate = logger.ForContext(LogProperties.IsImmediate, true);
+                Parallel.Invoke(
+                    () => Parallel.For(0, perPath, i => logger.Warning("{Token} {Index}", "GATED_LINE", i)),
+                    () => Parallel.For(0, perPath, i => immediate.Information("{Token} {Index}", "BYPASS_LINE", i)));
+            }
+
+            var tokens = File.ReadAllLines(tempFile)
+                .Select(line => JsonDocument.Parse(line).RootElement)
+                .Where(json => json.TryGetProperty("Token", out _))
+                .Select(json => json.GetProperty("Token").GetString())
+                .ToArray();
+            Assert.Equal(perPath, tokens.Count(t => t == "GATED_LINE"));
+            Assert.Equal(perPath, tokens.Count(t => t == "BYPASS_LINE"));
+        }
+        finally
+        {
+            if (File.Exists(tempFile)) File.Delete(tempFile);
+        }
+    }
+
+    [Fact]
+    public void ConfigWriteToSink_IsBuiltOnce_AndDisposedOnceWithTheHost()
+    {
+        var key = Guid.NewGuid().ToString("N");
+        try
+        {
+            var builder = TestHosts.NewBuilder();
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Serilog:Using:0"] = typeof(KeyedCaptureSink).Assembly.GetName().Name,
+                ["Serilog:WriteTo:0:Name"] = nameof(KeyedCaptureSink.StepUpCapture),
+                ["Serilog:WriteTo:0:Args:key"] = key,
+            });
+            builder.AddStepUpLogging();
+
+            using (var host = builder.Build())
+            {
+                var logger = host.Services.GetRequiredService<Serilog.ILogger>();
+                logger.Debug("{Token}", "WRITETO_ONCE_DEBUG");
+                logger.Warning("{Token}", "WRITETO_ONCE_WARN");
+                logger.ForContext(LogProperties.IsImmediate, true).Information("{Token}", "WRITETO_ONCE_IMMEDIATE");
+                Assert.Equal(0, KeyedCaptureSink.DisposeCount(key));
+            }
+
+            Assert.Equal(1, KeyedCaptureSink.CreatedCount(key));
+            Assert.Equal(1, KeyedCaptureSink.DisposeCount(key));
+            Assert.Equal(0, KeyedCaptureSink.Count(key, "WRITETO_ONCE_DEBUG"));
+            Assert.Equal(1, KeyedCaptureSink.Count(key, "WRITETO_ONCE_WARN"));
+            Assert.Equal(1, KeyedCaptureSink.Count(key, "WRITETO_ONCE_IMMEDIATE"));
+        }
+        finally
+        {
+            KeyedCaptureSink.Forget(key);
+        }
+    }
+
+    [Fact]
     public void SplitSerilogConfiguration_PartitionsWriteToFromEverythingElse()
     {
         var appConfig = new ConfigurationBuilder()
@@ -291,9 +373,6 @@ public class ConfigWriteToGatingTests
                 ["Serilog:Using:0"] = "Serilog.Sinks.File",
                 ["Serilog:WriteTo:0:Name"] = "File",
                 ["Serilog:WriteTo:0:Args:path"] = tempFile,
-                // shared:true is required once a config File sink attaches to both the gated and the
-                // bypass logger, or the two writers contend for the file lock (ADR 0003).
-                ["Serilog:WriteTo:0:Args:shared"] = "true",
             });
             builder.AddStepUpLogging();
 

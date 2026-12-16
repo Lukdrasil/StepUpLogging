@@ -2,6 +2,8 @@
 
 - Status: Accepted
 - Date: 2026-10-17
+- Amended 2026-12-16 (ADR 0049): Consequences below
+- Amended 2026-12-16 (health checks): D1 below
 
 ## Context
 
@@ -49,6 +51,16 @@ hidden, and the buffer exclusion applies below `Warning` only, as in ADR 0028 D2
 > minimal API results log under it (`Microsoft.AspNetCore.Http.Result.OkObjectResult`), not under `HttpResults`, so
 > their `Setting HTTP status code` and `Writing value` lines were still exported during a step-up.
 
+> **Amended (2026-12-16, release 10.3.0):** a rule also says whether the category's `Error` and `Fatal` events trigger
+> a step-up. Every rule above triggers. A new rule, `Microsoft.Extensions.Diagnostics.HealthChecks`, has no floor
+> (Verbose), is kept in the buffer and does not trigger: `DefaultHealthCheckService` logs each `Unhealthy` result at
+> `Error` on every probe, so one failing check, such as the encrypted spool check while `dead-letter/` holds a record
+> (ADR 0020 D7), stepped the service up on every probe and kept it there. Its events are exported, held and flushed as
+> before. `CategoryPolicy.NeverTriggers` answers the rule next to `NeverTriggerCategories`. A `CategoryFloors` entry for
+> the prefix changes its floor only, not the trigger rule: floors decide export, and the trigger rule decides something
+> else. `None` removes the rule, and `AlwaysOn` clears it with the other defaults. Being kept in the buffer, it gets no
+> root cutoff (ADR 0049).
+
 **D2. A scalar preset, not seeded collections.** The configuration binder adds keys to an existing
 dictionary and cannot remove one, and a JSON `{}` or `[]` binds nothing into a collection that already
 holds entries, so a dictionary or array seeded with the defaults could not be cleared from appsettings. An enum binds by overwrite, also from an
@@ -93,3 +105,10 @@ ADR 0021 shipped a non-empty category default the same way. The change is listed
   categories get the user floor and are flushed on an error again. Narrower user keys, or
   `PreErrorBufferExcludeCategories`, restore the exclusion.
 - The table may change in a minor release; each change is a changelog entry.
+
+> **Amended (2026-12-16, ADR 0049):** a default not kept in the buffer no longer only drops its events in
+> `StepUpSink`. It also gets a root cutoff at its floor outside Diagnostic mode, so its events below `Warning` are not
+> built and `ILogger.IsEnabled` below `Warning` is `false` for the category. A user `CategoryFloors` or
+> `AlwaysExportCategories` key equal to or above the prefix, `None`, `AlwaysOn`, the `configure` hook and a
+> `Serilog:MinimumLevel:Override` key equal to or above the prefix each leave the cutoff out. What is exported, held or
+> triggered is unchanged.

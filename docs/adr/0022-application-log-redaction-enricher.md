@@ -36,6 +36,18 @@ Three facts about the existing pipeline constrain the answer:
    left untouched. Audit records written through `IAuditEventSink` are out of scope (issue #20
    non-goal) and `AuditLogger.cs:127` is not modified.
 
+   > **Amended (2026-12-16, 10.3.0 simulation remediation M4):** "scalars only" no longer holds. The
+   > sweep recurses into `StructureValue` properties, `SequenceValue` elements and `DictionaryValue`
+   > values and applies the scalar rule above to every value it reaches, so a secret in a destructured
+   > object (`{@user}`), a list, a dictionary value or the structured `ExceptionDetail` of
+   > Serilog.Exceptions is redacted. Only the branches where something changed are rebuilt: an unchanged
+   > value keeps its instance, type and structure, a rebuilt structure keeps its `TypeTag`. Dictionary
+   > keys are not redacted. The D6 exclusion set and `RedactionExemptProperties` name top-level
+   > properties only: a nested field of the same name is swept. A failing pattern still yields
+   > `[REDACTION-ERROR]` in place of the nested value (ADR 0001). The union prefilter of the scalar sweep
+   > decides per string value, so a nested value that cannot match costs one union scan. Exception text
+   > (the `Exception` itself) stays out of scope here; see D2.
+
 2. **Message template text and exception messages are out of scope, and this is a documented
    limit.** `LogInformation("token={Token}", t)` and `[LoggerMessage]` produce properties and are
    covered. Interpolated `LogInformation($"token={t}")` bakes the secret into the template's
@@ -44,6 +56,22 @@ Three facts about the existing pipeline constrain the answer:
    template per-event and destroys the structured-logging identity that OTLP and log backends
    group on. Rejected: the cure is worse than the disease, and the pattern it covers is already
    flagged by analyzers.
+
+   > **Amended (2026-12-16, 10.3.0 simulation remediation M5):** exception text is no longer out of
+   > scope. An enricher cannot replace `LogEvent.Exception`, so the swap happens where events enter the
+   > two output loggers (gated and bypass): `ExceptionTextRedactionSink` is the entry of each when the
+   > flag is on and a pattern is compiled. An event whose exception `Message`, `StackTrace` or
+   > `ToString()` text holds a match is passed on as a copy carrying an internal sealed
+   > `RedactedException`, whose `Message`, `StackTrace` and `ToString()` return the redacted text of the
+   > original; the original type name stays at the start of the full text, and inner exceptions are
+   > covered through it. An event with no match is passed on unchanged, with its original exception.
+   > Known cost: on a redacted event the OTLP `exception.type` attribute is
+   > `Lukdrasil.StepUpLogging.RedactedException`, not the original type; `exception.message` and
+   > `exception.stacktrace` are redacted. The root sinks report the original event to the completion
+   > receipt before or after writing it to an output logger, so a copied event counts as exported
+   > (ADR 0043 D3). The `ExceptionDetail` property is covered by the D1 recursion, not by this swap.
+   > A sink added on the root through the `configure` hook is not behind an output logger and receives
+   > the original exception. Message template text stays out of scope as decided above.
 
 3. **Opt-in through a new `bool RedactLogEventProperties`, default `false`.** `RedactionRegexes`
    keeps its current meaning — HTTP input only — until the flag is set. Rejected: treating a
@@ -238,4 +266,5 @@ Three facts about the existing pipeline constrain the answer:
   `[REDACTION-ERROR]` sentinel; the original value is never leaked either way, only the exact
   sentinel text is not always guaranteed verbatim.
 - Structured values remain a hole: a secret inside `{@user}` is not redacted. Recursion is
-  additive and can be added later without a breaking change.
+  additive and can be added later without a breaking change. (Closed by the D1 amendment of
+  2026-12-16.)

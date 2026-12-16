@@ -6,6 +6,7 @@
 - Amended 2026-10-09 (redaction gate): D1, D3 and D5 below; ADR 0001 and ADR 0022 D4, D5 and D7 carry their own amendments
 - Amended 2026-11-27 (ADR 0038): D3 and D7 below
 - Amended 2026-12-15 (ADR 0047): D2 below; wherever this ADR names `Serilog:AuditTo` as turning the gate off, only the `configure` hook does now
+- Amended 2026-12-16 (ADR 0049): D2 and D6 below
 
 ## Context
 
@@ -61,6 +62,14 @@ gate on with a documented limitation, which silently removes properties from a s
 
 > **Amended (2026-12-15, ADR 0047):** `Serilog:AuditTo` sinks are no longer on the root, so they no longer turn the
 > gate off. Only the `configure` hook does.
+
+> **Amended (2026-12-16, ADR 0049):** the gate is one `EnrichmentGate` singleton that `AddStepUpLogging` registers,
+> off when the `configure` hook is set. The root enrichers and the request middleware both resolve it, so a second
+> `AddStepUpLogging` call replaces the decision for both. Since 10.3.0 the middleware collects no fields for a
+> completion event below `Warning` that the gate drops (`EnrichmentGate.Drops`, which also keeps an
+> `AlwaysExportCategories` source). Accepted risk: a `Serilog:Enrich` entry or a `LogContext` push that sets
+> `IsImmediate` or `IsRequestSummary` (ADR 0047) lets such an event through the gate after the middleware has
+> skipped its fields, so it is exported without them. Setting those markers by hand is not a supported use.
 
 **D3. `FromLogContext` and `AlwaysExportEnricher` run before the gate and are not gated.** `FromLogContext`
 comes first, so a `SourceContext` pushed through `LogContext` is there when `AlwaysExportEnricher` reads it
@@ -123,6 +132,11 @@ consumer sink the gate does not detect (D2): it sits on the root, in configurati
 `AlwaysExportCategories` would drop the event before it is built, but `IsEnabled(Debug)` would change from
 `true` to `false` for the dropped levels. It is deferred as an opt-in that needs its own decision
 (`docs/performance/analysis.md` section 1).
+
+> **Amended (2026-12-16, ADR 0049):** the root no longer stays Verbose for every category. Each framework default not
+> kept in the pre-error buffer gets a root cutoff at its floor outside Diagnostic mode, so `IsEnabled` below
+> `Warning` is `false` for those categories. Application categories keep the Verbose root, and the opt-in above stays
+> deferred for them.
 
 **D7. How the enrichers are applied.** `ApplyCommonEnrichers` takes a `LoggerEnrichmentConfiguration` and
 makes one call per enricher on it: inside `Enrich.When`, a chained `.Enrich.` call reaches the logger

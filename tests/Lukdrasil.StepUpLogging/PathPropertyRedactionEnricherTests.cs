@@ -41,7 +41,7 @@ public class PathPropertyRedactionEnricherTests
     {
         var type = typeof(CompiledRedactionPatterns).Assembly.GetType("Lukdrasil.StepUpLogging.PathPropertyRedactionEnricher");
         Assert.True(type is not null, "Lukdrasil.StepUpLogging declares no PathPropertyRedactionEnricher");
-        var enricher = Activator.CreateInstance(type!, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, [patterns], null);
+        var enricher = Activator.CreateInstance(type!, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, [patterns, new StepUpSettings(new StepUpLoggingOptions())], null);
         return Assert.IsAssignableFrom<ILogEventEnricher>(enricher);
     }
 
@@ -107,6 +107,34 @@ public class PathPropertyRedactionEnricherTests
     }
 
     [Theory]
+    [InlineData("System.Net.Http.HttpClient.billing.LogicalHandler")]
+    [InlineData("System.Net.Http.HttpClient.billing.ClientHandler")]
+    public void HttpClientUri_IsRedacted(string sourceContext)
+    {
+        var evt = Enrich(Patterns(ActionLinksPattern), ("SourceContext", sourceContext), ("Uri", "https://billing.test" + ActionLinksPath + "?*"));
+
+        Assert.Equal("https://billing.test" + RedactedActionLinksPath + "?*", Value(evt, "Uri"));
+    }
+
+    [Fact]
+    public void HttpClientUri_UriValue_IsRedacted()
+    {
+        var evt = Enrich(Patterns(ActionLinksPattern), ("SourceContext", "System.Net.Http.HttpClient.billing.ClientHandler"), ("Uri", new Uri("https://billing.test" + ActionLinksPath)));
+
+        Assert.Equal("https://billing.test" + RedactedActionLinksPath, Value(evt, "Uri")?.ToString());
+    }
+
+    [Theory]
+    [InlineData("MyApp.Http")]
+    [InlineData("System.Net.Http.HttpClientFactory")]
+    public void Uri_IsKept_OnOtherSourceContext(string sourceContext)
+    {
+        var evt = Enrich(Patterns(ActionLinksPattern), ("SourceContext", sourceContext), ("Uri", "https://billing.test" + ActionLinksPath));
+
+        Assert.Equal("https://billing.test" + ActionLinksPath, Value(evt, "Uri"));
+    }
+
+    [Theory]
     [InlineData("MyApp.Handler")]
     [InlineData("Microsoft.AspNetCore.Hosting")]
     [InlineData("Microsoft.AspNetCore.Hosting.Diagnostics.Other")]
@@ -132,9 +160,8 @@ public class PathPropertyRedactionEnricherTests
     {
         var evt = Enrich(Patterns(ActionLinksPattern),
             ("SourceContext", HostingDiagnostics), ("Path", ActionLinksPath), ("RequestPath", ActionLinksPath),
-            ("QueryString", "?next=" + ActionLinksPath), ("Target", ActionLinksPath));
+            ("Target", ActionLinksPath));
 
-        Assert.Equal("?next=" + ActionLinksPath, Value(evt, "QueryString"));
         Assert.Equal(ActionLinksPath, Value(evt, "Target"));
         Assert.Equal(RedactedActionLinksPath, Value(evt, "Path"));
         Assert.Equal(RedactedActionLinksPath, Value(evt, "RequestPath"));
@@ -186,6 +213,21 @@ public class PathPropertyRedactionEnricherTests
     }
 
     [Fact]
+    public void HostingEvent_NothingToRedact_AllocatesNothing()
+    {
+        var enricher = Enricher(Patterns(ActionLinksPattern));
+        var factory = new PropertyFactory();
+        var evt = Event(("SourceContext", HostingDiagnostics), ("Path", "/api/orders"), ("QueryString", "?page=2"), ("RequestPath", "/api/orders"));
+        enricher.Enrich(evt, factory);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        enricher.Enrich(evt, factory);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(0, allocated);
+    }
+
+    [Fact]
     public void RedactionTimeout_FailsClosed_OnRequestPathAndHostingPath()
     {
         var secret = "/api/" + new string('a', 40) + "!";
@@ -221,7 +263,7 @@ public class PathPropertyRedactionEnricherTests
     }
 
     [Fact]
-    public async Task NoPattern_RegistersNoPathPropertyRedactionEnricher()
+    public async Task BlankPattern_ExportsScopeRequestPathRaw()
     {
         var events = await PathHost.SendAsync(ActionLinksPath, null, ("RedactionRegexes:0", " "));
 

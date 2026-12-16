@@ -10,6 +10,7 @@ public class CategoryPolicyTests
 {
     private const string Routing = "Microsoft.AspNetCore.Routing";
     private const string Cors = "Microsoft.AspNetCore.Cors";
+    private const string HealthChecks = "Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService";
 
     private static CategoryPolicy Policy(Action<StepUpLoggingOptions>? configure = null)
     {
@@ -312,6 +313,62 @@ public class CategoryPolicyTests
     }
 
     [Fact]
+    public void NeverTriggers_HealthCheckSource_UnderRecommended_OnlyThatPrefix()
+    {
+        var policy = Policy(o => o.FrameworkCategoryDefaults = FrameworkCategoryPreset.Recommended);
+
+        Assert.True(policy.NeverTriggers(Event(HealthChecks, LogEventLevel.Error)));
+        Assert.True(policy.NeverTriggers(Event("Microsoft.Extensions.Diagnostics.HealthChecks", LogEventLevel.Error)));
+        Assert.False(policy.NeverTriggers(Event("Microsoft.Extensions.Diagnostics.HealthChecksX", LogEventLevel.Error)));
+        Assert.False(policy.NeverTriggers(Event(Routing, LogEventLevel.Error)));
+        Assert.False(policy.NeverTriggers(Event("App", LogEventLevel.Error)));
+    }
+
+    [Fact]
+    public void NeverTriggers_HealthCheckSource_TriggersUnderNoneAndAlwaysOn()
+    {
+        Assert.False(Policy().NeverTriggers(Event(HealthChecks, LogEventLevel.Error)));
+        Assert.False(Policy(o => { o.Mode = StepUpMode.AlwaysOn; o.FrameworkCategoryDefaults = FrameworkCategoryPreset.Recommended; })
+            .NeverTriggers(Event(HealthChecks, LogEventLevel.Error)));
+    }
+
+    [Fact]
+    public void NeverTriggers_ListedCategory_StillApplies_NextToTheHealthCheckDefault()
+    {
+        var policy = Policy(o =>
+        {
+            o.FrameworkCategoryDefaults = FrameworkCategoryPreset.Recommended;
+            o.NeverTriggerCategories = ["Polly"];
+        });
+
+        Assert.True(policy.NeverTriggers(Event("Polly.Retry", LogEventLevel.Error)));
+        Assert.True(policy.NeverTriggers(Event(HealthChecks, LogEventLevel.Error)));
+        Assert.False(policy.NeverTriggers(Event("App", LogEventLevel.Error)));
+    }
+
+    [Fact]
+    public void HealthCheckDefault_SetsNoFloor_AndKeepsTheSourceInTheBuffer()
+    {
+        var policy = Policy(o => o.FrameworkCategoryDefaults = FrameworkCategoryPreset.Recommended);
+
+        Assert.Equal(new CategoryVerdict(LogEventLevel.Debug, false), Verdict(policy, HealthChecks, LogEventLevel.Information, LogEventLevel.Debug));
+        Assert.Equal(new CategoryVerdict(LogEventLevel.Warning, false), Verdict(policy, HealthChecks, LogEventLevel.Information, LogEventLevel.Warning));
+    }
+
+    [Fact]
+    public void HealthCheckDefault_CategoryFloorForItsPrefix_SetsTheFloor_ButDoesNotMakeItTrigger()
+    {
+        var policy = Policy(o =>
+        {
+            o.FrameworkCategoryDefaults = FrameworkCategoryPreset.Recommended;
+            o.CategoryFloors = new(StringComparer.Ordinal) { ["Microsoft.Extensions.Diagnostics.HealthChecks"] = "Warning" };
+        });
+
+        Assert.Equal(new CategoryVerdict(LogEventLevel.Warning, false), Verdict(policy, HealthChecks, LogEventLevel.Information, LogEventLevel.Debug));
+        Assert.True(policy.NeverTriggers(Event(HealthChecks, LogEventLevel.Error)));
+    }
+
+    [Fact]
     public void AlwaysExports_MatchesListedPrefixes()
     {
         var policy = Policy(o => o.AlwaysExportCategories = ["MyApp.Orders", ""]);
@@ -325,6 +382,70 @@ public class CategoryPolicyTests
     public void HasAlwaysExport_IsFalse_WhenOnlyBlankEntriesAreListed()
     {
         Assert.False(Policy(o => o.AlwaysExportCategories = [" "]).HasAlwaysExport);
+    }
+
+    [Fact]
+    public void RootCutoffs_Recommended_CutEveryDefaultNotKeptInTheBufferAtItsFloor()
+    {
+        var policy = new CategoryPolicy(new StepUpLoggingOptions());
+
+        Assert.Equal(
+            [
+                "Microsoft.AspNetCore.Hosting.Diagnostics Warning",
+                "Microsoft.AspNetCore.Routing Warning",
+                "Microsoft.AspNetCore.Mvc Warning",
+                "Microsoft.AspNetCore.Http.HttpResults Warning",
+                "Microsoft.AspNetCore.Http.Result Warning",
+                "Microsoft.AspNetCore.StaticFiles Warning",
+                "System.Net.Http.HttpClient Warning",
+                "Polly Warning",
+                "Microsoft.EntityFrameworkCore.Database.Command Warning",
+                "Microsoft.EntityFrameworkCore.Infrastructure Warning",
+                "Npgsql.Command Warning",
+            ],
+            policy.RootCutoffs([]).Select(c => $"{c.Prefix} {c.Level}"));
+    }
+
+    [Theory]
+    [InlineData("floor", "System.Net.Http", "")]
+    [InlineData("floor", "System.Net.Http.HttpClient", "")]
+    [InlineData("floor", "System.Net.Http.HttpClient.Keycloak", "System.Net.Http.HttpClient Warning; System.Net.Http.HttpClient.Keycloak Verbose")]
+    [InlineData("floor", "System.Net.Http.HttpClientX", "System.Net.Http.HttpClient Warning")]
+    [InlineData("floor", "MyApp", "System.Net.Http.HttpClient Warning")]
+    [InlineData("always-export", "System.Net", "")]
+    [InlineData("always-export", "System.Net.Http.HttpClient", "")]
+    [InlineData("always-export", "System.Net.Http.HttpClient.Keycloak", "System.Net.Http.HttpClient Warning; System.Net.Http.HttpClient.Keycloak Verbose")]
+    public void RootCutoffs_UserKey_IsNeverStricterThanThePolicy(string option, string key, string expectedUnderSystemNet)
+    {
+        var policy = new CategoryPolicy(option == "floor"
+            ? new StepUpLoggingOptions { CategoryFloors = new() { [key] = "Information" } }
+            : new StepUpLoggingOptions { AlwaysExportCategories = [key] });
+
+        var underSystemNet = policy.RootCutoffs([]).Where(c => c.Prefix.StartsWith("System.Net", StringComparison.Ordinal));
+
+        Assert.Equal(expectedUnderSystemNet, string.Join("; ", underSystemNet.Select(c => $"{c.Prefix} {c.Level}")));
+        Assert.Contains(policy.RootCutoffs([]), c => c.Prefix == "Npgsql.Command");
+    }
+
+    [Fact]
+    public void RootCutoffs_KeyInBothFloorsAndAlwaysExport_IsCarvedOutOnce()
+    {
+        const string key = "Polly.Retry";
+        var policy = new CategoryPolicy(new StepUpLoggingOptions { CategoryFloors = new() { [key] = "Debug" }, AlwaysExportCategories = [key] });
+
+        Assert.Single(policy.RootCutoffs([]), c => c.Prefix == key);
+    }
+
+    [Fact]
+    public void RootCutoffs_PresetNone_AreEmpty()
+    {
+        Assert.Empty(new CategoryPolicy(new StepUpLoggingOptions { FrameworkCategoryDefaults = FrameworkCategoryPreset.None }).RootCutoffs([]));
+    }
+
+    [Fact]
+    public void RootCutoffs_AlwaysOn_AreEmpty()
+    {
+        Assert.Empty(new CategoryPolicy(new StepUpLoggingOptions { Mode = StepUpMode.AlwaysOn }).RootCutoffs([]));
     }
 
     [Fact]

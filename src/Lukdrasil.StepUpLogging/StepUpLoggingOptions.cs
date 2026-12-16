@@ -137,6 +137,7 @@ public enum FrameworkCategoryPreset
     /// routing, MVC, HTTP results, static files, HttpClient handlers, Polly, EF Core commands, Npgsql commands)
     /// export at <c>Warning</c> and above and are kept out of the pre-error buffer below <c>Warning</c>.
     /// CORS and the YARP forwarder export at <c>Warning</c> but stay in the buffer, since they explain a failure.
+    /// Health check results get no floor, but their <c>Error</c> and <c>Fatal</c> events never trigger a step-up.
     /// </summary>
     Recommended = 1
 }
@@ -204,8 +205,8 @@ public sealed class StepUpLoggingOptions
     /// <c>Microsoft.AspNetCore.Hosting.Diagnostics</c> events), query strings,
     /// headers, route parameters, and request bodies, and,
     /// when <see cref="RedactLogEventProperties"/> is also set, to the string-valued and URI-like
-    /// (<c>PathString</c>, <c>QueryString</c>, <c>HostString</c>, <c>Uri</c>) scalar properties of
-    /// application log events as well.
+    /// (<c>PathString</c>, <c>QueryString</c>, <c>HostString</c>, <c>Uri</c>) values of application log
+    /// event properties as well, including those nested in structures, sequences and dictionaries.
     /// </summary>
     /// <remarks>
     /// SCOPE: on its own, this covers request metadata (request path, query string, headers, route
@@ -235,10 +236,13 @@ public sealed class StepUpLoggingOptions
 
     /// <summary>
     /// When true, applies <see cref="RedactionRegexes"/> to the string-valued and URI-like
-    /// (<c>PathString</c>, <c>QueryString</c>, <c>HostString</c>, <c>Uri</c>) scalar properties of
-    /// log events on the root pipeline. A URI-like value is matched on its <c>ToString()</c> form
-    /// (for <c>Uri</c> the decoded form) and exported as the redacted string only when a pattern
-    /// matched. Default: false.
+    /// (<c>PathString</c>, <c>QueryString</c>, <c>HostString</c>, <c>Uri</c>) values of log event
+    /// properties on the root pipeline, including the values nested in a structure (<c>{@user}</c>, the
+    /// structured <c>ExceptionDetail</c>), a sequence or a dictionary. A URI-like value is matched on its
+    /// <c>ToString()</c> form (for <c>Uri</c> the decoded form) and exported as the redacted string only
+    /// when a pattern matched. A value with no match keeps its instance, type and structure; only the
+    /// branch that holds a match is rebuilt. The message, stack trace and full text of an exported event's
+    /// exception are redacted too, on the gated and the bypass output. Default: false.
     /// </summary>
     /// <remarks>
     /// Sweeps log event properties for secrets logged through <c>ILogger</c>, <c>LogImmediate*</c>,
@@ -255,7 +259,7 @@ public sealed class StepUpLoggingOptions
     /// root enrichers: it runs on an event at or above <c>min(live level switch, StepUpLevel, Error)</c>
     /// or marked <c>IsImmediate</c> or <c>IsRequestSummary</c>, and not on an event no sink will use, such as a
     /// Debug event the switch drops. It costs one regex replace per pattern per non-excluded
-    /// string-valued scalar property on every such event, which is why <see cref="RedactionRegexes"/> is best
+    /// string-valued value, nested ones included, on every such event, which is why <see cref="RedactionRegexes"/> is best
     /// kept short and each pattern narrow; when every pattern is linear-time and they share their options, one
     /// scan for the whole list replaces the per-pattern replaces on a value that matches none of them. The gate is
     /// off when the <c>configure</c> hook is set, and then the sweep runs on every event that reaches the root. A
@@ -264,13 +268,15 @@ public sealed class StepUpLoggingOptions
     ///
     /// What the sweep does NOT reach:
     /// <list type="bullet">
-    /// <item>Message template text and exception messages. An interpolated
-    /// <c>logger.LogInformation($"token={t}")</c> bakes the value into the template itself and
-    /// produces no property, so it is logged verbatim.</item>
-    /// <item>Anything that is not a string or URI-like scalar: other non-string scalars (numbers,
-    /// GUIDs, dates) are left as they are, and values held inside a structure
-    /// (<c>{@user}</c>, including <c>{@Path}</c>), a sequence or a dictionary are not recursed
-    /// into.</item>
+    /// <item>Message template text. An interpolated <c>logger.LogInformation($"token={t}")</c> bakes the
+    /// value into the template itself and produces no property, so it is logged verbatim.</item>
+    /// <item>The original exception type of a redacted exception: an event whose exception text holds a match is
+    /// exported with a replacement exception that returns the redacted text, so the OTLP <c>exception.type</c> names
+    /// the replacement type and the original type name appears only at the start of the full text. An event whose
+    /// exception holds no match keeps its exception. A sink added on the root through the <c>configure</c> hook
+    /// receives the original exception.</item>
+    /// <item>Dictionary keys, and anything that is not a string or URI-like scalar: other non-string
+    /// scalars (numbers, GUIDs, dates) are left as they are.</item>
     /// <item>The properties the library stamps itself — <c>TraceId</c>, <c>SpanId</c>,
     /// <c>ParentSpanId</c>, <c>TraceFlags</c>, <c>TraceState</c>, <c>SourceContext</c>,
     /// <c>Application</c>, <c>Environment</c>, <c>MachineName</c>, <c>ServiceVersion</c>,
@@ -279,7 +285,8 @@ public sealed class StepUpLoggingOptions
     /// which matches on <c>SourceContext</c>. The exclusion is by property NAME: a property of
     /// your own under one of those names wins over the library's stamp and then escapes redaction
     /// with it. <see cref="RedactionExemptProperties"/> is a second hole by name: a property listed there is not
-    /// redacted on any event, whoever stamped it.</item>
+    /// redacted on any event, whoever stamped it. Both lists name top-level properties only: a field of the same
+    /// name inside a structure is swept.</item>
     /// <item>Events the library writes straight to the bypass logger — the inbound and outbound request summary, the
     /// startup warning about level ordering, and the step-up and step-down warnings — which never
     /// pass root enrichment.</item>
@@ -317,11 +324,48 @@ public sealed class StepUpLoggingOptions
     public int MaxBodyCaptureBytes { get; set; } = 16 * 1024;
 
     /// <summary>
-    /// Additional sensitive header names to redact in request logging.
-    /// Built-in sensitive headers (Authorization, Cookie, X-API-Key, X-Auth-Token, X-Access-Token,
-    /// Authorization-Token, Proxy-Authorization, WWW-Authenticate, Sec-WebSocket-Key) are always redacted.
+    /// Additional sensitive header names, matched ignoring case, whose values are masked in the logged headers of inbound
+    /// requests and in the header logs of <c>IHttpClientFactory</c> clients. Built-in sensitive headers (Authorization,
+    /// Cookie, Set-Cookie, X-API-Key, X-Auth-Token, X-Access-Token, Authorization-Token, Proxy-Authorization,
+    /// Proxy-Authenticate, Authentication-Info, X-Amz-Security-Token, Sec-WebSocket-Key) are always masked in both directions.
     /// </summary>
     public string[] AdditionalSensitiveHeaders { get; set; } = [];
+
+    /// <summary>
+    /// The query parameter names whose values are masked as <c>[REDACTED]</c>, name kept, in every query the library
+    /// writes for an inbound request: the request completion event <c>QueryString</c>, the request summary and the
+    /// <c>QueryString</c> of <c>Microsoft.AspNetCore.Hosting.Diagnostics</c> events. Matched on the decoded name, ignoring case; a parameter given more than once is masked each time. The
+    /// masking runs before <see cref="RedactionRegexes"/>, which still apply afterwards. <see langword="null"/> means not
+    /// configured, and the built-in list (<c>password</c>, <c>passwd</c>, <c>pwd</c>, <c>secret</c>, <c>client_secret</c>,
+    /// <c>token</c>, <c>access_token</c>, <c>refresh_token</c>, <c>id_token</c>, <c>api_key</c>, <c>apikey</c>,
+    /// <c>code</c>, <c>sig</c>, <c>signature</c>, <c>X-Amz-Signature</c>, <c>X-Amz-Credential</c>,
+    /// <c>X-Amz-Security-Token</c>) applies. A configured list replaces it, and an empty list masks no parameter.
+    /// Blank entries fail validation.
+    /// </summary>
+    public string[]? SensitiveQueryParameters { get; set; }
+
+    /// <summary>
+    /// Query parameter names appended to the effective <see cref="SensitiveQueryParameters"/>, after the built-in list
+    /// applies when <see cref="SensitiveQueryParameters"/> is not configured. Default: empty. Blank entries fail validation.
+    /// </summary>
+    public string[] AdditionalSensitiveQueryParameters { get; set; } = [];
+
+    /// <summary>
+    /// The headers whose values the header logs of <c>IHttpClientFactory</c> clients show, matched ignoring case; every
+    /// other value is logged as <c>*</c>. <see langword="null"/> means not configured, and the built-in list
+    /// (<c>User-Agent</c>, <c>Accept</c>, <c>Content-Type</c>, <c>Content-Length</c>, <c>traceparent</c>,
+    /// <c>X-Request-Id</c>, <c>X-Correlation-Id</c>, <c>Request-Id</c>, <c>Date</c>, <c>Allow</c>, <c>Retry-After</c>,
+    /// <c>RateLimit</c>, <c>RateLimit-Policy</c>, <c>X-RateLimit-Limit</c>, <c>X-RateLimit-Remaining</c>,
+    /// <c>X-RateLimit-Reset</c>, <c>Server</c>, <c>Via</c>) applies after configuration. A configured list replaces it,
+    /// and an empty list masks every header. A sensitive header stays masked even when listed here.
+    /// </summary>
+    public string[]? VisibleOutboundHeaders { get; set; }
+
+    /// <summary>
+    /// Headers appended to the effective <see cref="VisibleOutboundHeaders"/>, after the built-in list applies when
+    /// <see cref="VisibleOutboundHeaders"/> is not configured. <see langword="null"/> or empty adds nothing.
+    /// </summary>
+    public string[]? AdditionalVisibleOutboundHeaders { get; set; }
 
     /// <summary>
     /// Enables the OpenTelemetry Protocol (OTLP) log exporter and, unless the app registered the OpenTelemetry SDK

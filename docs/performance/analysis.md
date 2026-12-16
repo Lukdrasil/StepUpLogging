@@ -102,16 +102,24 @@ cost before the gate. The same Debug call through `Microsoft.Extensions.Logging`
 that run's plain row, which has an `Error` of 637 ns, and 243 ns in the ladder's) are not separated by a
 row; the ladder puts the five root sinks at about 40 ns of them.
 
-**Deferred: a raised root minimum level.** The gate keeps the root at Verbose, so the event is still built
+**Deferred: a higher root minimum level.** The gate keeps the root at Verbose, so the event is still built
 and offered to the root sinks. Raising the root minimum to the lowest level any consumer wants
 (`StepUpLevel`, `DiagnosticLevel` in Diagnostic mode), with `MinimumLevel.Override` entries for
 `AlwaysExportCategories`, would let Serilog drop a Debug event before it is built. **Hypothesis:** under
-about 20 ns and 0 B for a dropped Debug event; no row measures a logger with a raised root, and the number
+about 20 ns and 0 B for a dropped Debug event; no row measures a logger with a higher root minimum, and the number
 is to be measured before anyone builds on it. It changes a published answer: `ILogger.IsEnabled(Debug)`
 through `Microsoft.Extensions.Logging` is `true` today because the root is Verbose, and it would become
 `false` for the dropped levels, which consumers that guard expensive log arguments with `IsEnabled` would
 observe. It also has to settle `Serilog:MinimumLevel:Default`, which the library ignores today. So it needs
 a decision before it is built; as an opt-in it would be additive. ADRs: 0015, 0024, 0005, 0021, 0026.
+
+**Done for framework defaults (ADR 0049, 10.3.0).** The narrowed form is built: each framework default not kept
+in the pre-error buffer gets a root cutoff, a `MinimumLevel.Override` at its floor that is open to Verbose during
+Diagnostic mode, with no new option. A hosting `Information` event costs 26 ns and 120 B instead of 460 ns and
+1568 B, and a factory `HttpClient` call 653 ns and 2.55 KB instead of 8,008 ns and 25.09 KB
+([results-net11-refresh.md](results-net11-refresh.md), "After the 10.3.0 changes"). `IsEnabled` below `Warning`
+is `false` for those categories. Dropping application categories on the root before their events are built stays
+deferred, as above.
 
 **Candidates.**
 
@@ -124,7 +132,8 @@ a decision before it is built; as an opt-in it would be additive. ADRs: 0015, 00
   event unredacted (ADR 0026 D5).
 - *Do not enrich events no sink will use.* **Done** for the default configuration by the enrichment gate
   (ADR 0026, follow-up 2): 343 ns and 424 B for a dropped Debug event, see
-  [results-root-gate.md](results-root-gate.md). The raised-root variant is deferred, above.
+  [results-root-gate.md](results-root-gate.md). Dropping the event before it is built is done for framework
+  defaults by the root cutoff (ADR 0049) and deferred for application categories, above.
 - *Measure first.* **Done** (follow-up 1): the ladder above.
 
 ## 2. Events held in the pre-error buffer
@@ -385,8 +394,8 @@ benchmark row it needs, and states its result against [baseline.md](baseline.md)
 2. **Do not enrich events no sink will use** (section 1). **Done** for the default configuration:
    ADR 0026 gates the root enrichers; a dropped Debug event is 343 ns and 424 B
    ([results-root-gate.md](results-root-gate.md)). ADRs 0005, 0015, 0022 D5 and 0024 D4 carry an amendment
-   note. `Serilog:MinimumLevel:Default` stays ignored. The raised-root / `IsEnabled` opt-in is deferred
-   (section 1) and needs a decision.
+   note. `Serilog:MinimumLevel:Default` stays ignored. Dropping events before they are built is done for
+   framework defaults by the root cutoff (ADR 0049) and deferred for application categories (section 1).
 3. **Redact only what can leave** (section 1). **Done** by gating `RedactionEnricher` (ADR 0022 D4, D5, D7
    and ADR 0026 D1, D3, D5 amended; ADR 0023 untouched): a dropped Debug event with redaction on is 341 ns and
    424 B against 618 ns and 496 B ([results-redaction.md](results-redaction.md)). Fail-closed redaction still

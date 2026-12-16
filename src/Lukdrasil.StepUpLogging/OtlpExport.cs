@@ -1,6 +1,5 @@
 using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using OpenTelemetry;
 using OpenTelemetry.Exporter;
@@ -18,19 +17,13 @@ namespace Lukdrasil.StepUpLogging;
 internal static class OtlpExport
 {
     /// <summary>
-    /// Registers OTLP export for traces and metrics. An app that registered the OpenTelemetry SDK itself keeps its
-    /// own exporter if it has one; otherwise the SDK is registered with <c>UseOtlpExporter</c>, as Aspire does.
+    /// Registers OTLP export for traces and metrics: the OpenTelemetry SDK with a tracer and a meter provider, and an
+    /// OTLP exporter on each unless the app registers its own, before or after <c>AddStepUpLogging</c>.
     /// </summary>
     internal static void Register(IServiceCollection services)
     {
-        if (IsOpenTelemetryRegistered(services))
-        {
-            AddOtlpExportersUnlessAppHasOne(services);
-        }
-        else
-        {
-            services.AddOpenTelemetry().UseOtlpExporter();
-        }
+        services.AddOpenTelemetry().WithTracing().WithMetrics();
+        AddOtlpExportersUnlessAppHasOne(services);
     }
 
     /// <summary>Points the Serilog OTLP sink at the endpoint, protocol, timeout, headers and resource attributes from the environment.</summary>
@@ -93,25 +86,16 @@ internal static class OtlpExport
         }
     }
 
-    private static bool IsOpenTelemetryRegistered(IServiceCollection services)
-    {
-        // OTel SDK renamed OpenTelemetrySdkHostedService to TelemetryHostedService in v1.15.0 and moved it to the
-        // Implementation namespace; match both names under any OpenTelemetry.Extensions.Hosting namespace.
-        return services.Any(sd =>
-            sd.ServiceType == typeof(IHostedService) &&
-            sd.ImplementationType is { Namespace: { } ns, Name: "OpenTelemetrySdkHostedService" or "TelemetryHostedService" } &&
-            ns.StartsWith("OpenTelemetry.Extensions.Hosting", StringComparison.Ordinal));
-    }
-
-    // The app registered the OpenTelemetry SDK first. Whether it exports over OTLP itself is decided when a provider
-    // is built, against the final service collection, so its UseOtlpExporter or AddOtlpExporter is seen whether it
-    // comes before or after AddStepUpLogging, and no second UseOtlpExporter registration makes OpenTelemetry throw.
+    // Whether the app exports over OTLP itself is decided when a provider is built, against the final service
+    // collection, so its UseOtlpExporter or AddOtlpExporter is seen whether it comes before or after AddStepUpLogging.
+    // The library never calls UseOtlpExporter, which OpenTelemetry refuses next to a second UseOtlpExporter or an
+    // AddOtlpExporter.
     private static void AddOtlpExportersUnlessAppHasOne(IServiceCollection services)
     {
-        services.ConfigureOpenTelemetryTracerProvider((_, tracing) =>
+        services.ConfigureOpenTelemetryTracerProvider((provider, tracing) =>
         {
             if (HasOtlpExporterRegistration(services)) return;
-            var options = new OtlpExporterOptions();
+            var options = ExporterOptions(provider, "OtlpTraceExporter");
             var batch = options.BatchExportProcessorOptions;
             tracing.AddProcessor(new BatchActivityExportProcessor(
                 new OtlpTraceExporter(options),
@@ -120,15 +104,32 @@ internal static class OtlpExport
                 batch.ExporterTimeoutMilliseconds,
                 batch.MaxExportBatchSize));
         });
-        services.ConfigureOpenTelemetryMeterProvider((_, metrics) =>
+        services.ConfigureOpenTelemetryMeterProvider((provider, metrics) =>
         {
             if (HasOtlpExporterRegistration(services)) return;
             var reader = new PeriodicExportingMetricReaderOptions();
             metrics.AddReader(new PeriodicExportingMetricReader(
-                new OtlpMetricExporter(new OtlpExporterOptions()),
+                new OtlpMetricExporter(ExporterOptions(provider, "OtlpMetricExporter")),
                 reader.ExportIntervalMilliseconds ?? 60000,
                 reader.ExportTimeoutMilliseconds ?? 30000));
         });
+    }
+
+    // As UseOtlpExporter does, the exporter sends through the named factory client, with the export timeout.
+    private static OtlpExporterOptions ExporterOptions(IServiceProvider provider, string clientName)
+    {
+        var options = new OtlpExporterOptions();
+        if (provider.GetService<IHttpClientFactory>() is { } factory)
+        {
+            options.HttpClientFactory = () =>
+            {
+                var client = factory.CreateClient(clientName);
+                client.Timeout = TimeSpan.FromMilliseconds(options.TimeoutMilliseconds);
+                return client;
+            };
+        }
+
+        return options;
     }
 
     private static bool HasOtlpExporterRegistration(IServiceCollection services)
