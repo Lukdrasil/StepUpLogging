@@ -42,7 +42,8 @@ app.Run();
 
 `AddStepUpLogging()` replaces the host's logging with Serilog and reads the `SerilogStepUp` configuration
 section. Register it after, or instead of, any other `UseSerilog` or `AddSerilog` call: the last Serilog registration
-wins, and `UseStepUpRequestLogging()` throws when another one replaced the StepUp pipeline. Remove a bootstrap logger
+wins, and when another one replaced the StepUp pipeline `UseStepUpRequestLogging()` throws, and so does host startup
+in a worker or command-line host (a host that is never started is not checked). Remove a bootstrap logger
 (`CreateBootstrapLogger()`) that writes to stdout, or point it elsewhere: it writes plain text before the host is
 built, into what may be the JSON console output. `UseStepUpRequestLogging()` writes one completion event per request; call it right after
 `builder.Build()`, before `UseStaticFiles`, `UseRouting`, authentication and anything that reads the request
