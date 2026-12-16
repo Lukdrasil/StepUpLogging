@@ -515,6 +515,26 @@ builder.AddStepUpLogging(opts =>
 });
 ```
 
+### Sensitive query parameters
+
+The values of these query parameters are masked as `[REDACTED]`, name kept, in every query the library logs for an
+inbound request (the completion event `QueryString`, the request summary, the `LogRequest` span `http.target` and the
+ASP.NET Core hosting events' `QueryString`), with or without `RedactionRegexes`:
+`password`, `passwd`, `pwd`, `secret`, `client_secret`, `token`, `access_token`, `refresh_token`, `id_token`, `api_key`, `apikey`, `code`, `sig`, `signature`, `X-Amz-Signature`, `X-Amz-Credential`, `X-Amz-Security-Token`. Names match decoded, ignoring case, and a repeated parameter is masked each time, so
+`?password=x&Token=y&q=ok` is logged as `?password=[REDACTED]&Token=[REDACTED]&q=ok`. `RedactionRegexes` still apply
+afterwards.
+
+`AdditionalSensitiveQueryParameters` adds names to the list. `SensitiveQueryParameters` replaces it, for example to
+log `code` in an app where it is not an OAuth authorization code. A blank entry in either option fails startup.
+
+```json
+{
+  "SerilogStepUp": {
+    "AdditionalSensitiveQueryParameters": [ "otp" ]
+  }
+}
+```
+
 ### Outbound header values
 
 Since .NET 9 an `IHttpClientFactory` client logs every header value in its header Trace events (EventId 102 and 103)
@@ -1433,6 +1453,8 @@ Every option, with its type and effect, is also listed in [CONFIGURATION.md](CON
 | `RedactionExemptProperties` | `["Jti", "Sid"]` | `SerilogStepUp__RedactionExemptProperties__0` | Property names (ordinal, case-sensitive) whose values are never redacted: the `RedactLogEventProperties` sweep skips them and `Jti` and `Sid` on the request summary keep their value when listed. A configured list replaces the default; `[""]` exempts nothing. Request inputs are always redacted. See [Security](#security) |
 | `RedactLogEventProperties` | `false` | - | Opt-in: also sweep the string-valued and URI-like (`PathString`, `QueryString`, `HostString`, `Uri`) scalar properties of application log events with `RedactionRegexes`, not just request metadata. See [Security](#security) |
 | `AdditionalSensitiveHeaders` | `[]` | - | Custom sensitive header names, masked in request logging and in the header logs of `IHttpClientFactory` clients |
+| `SensitiveQueryParameters` | built-in list (applied only when not configured) | `SerilogStepUp__SensitiveQueryParameters__0` | Query parameters whose values are masked as `[REDACTED]` in every query logged for an inbound request, with or without `RedactionRegexes`. A configured list replaces the built-in one, `[]` masks none. See [Sensitive query parameters](#sensitive-query-parameters) |
+| `AdditionalSensitiveQueryParameters` | `[]` | `SerilogStepUp__AdditionalSensitiveQueryParameters__0` | Query parameters appended to the effective `SensitiveQueryParameters`; the built-in list stays unless `SensitiveQueryParameters` is configured |
 | `VisibleOutboundHeaders` | built-in list (applied only when not configured) | `SerilogStepUp__VisibleOutboundHeaders__0` | Headers whose values the header logs of `IHttpClientFactory` clients show; every other value is `*`. A configured list replaces the built-in one, `[]` masks every value. Sensitive headers stay masked. Visible values skip `RedactionRegexes` unless `RedactLogEventProperties` is on, and export only at `Verbose`: a `"System.Net.Http.HttpClient": "Verbose"` `CategoryFloors` entry with `StepUpLevel` `Verbose`, or `Diagnostic` mode with `DiagnosticLevel` `Verbose`. See [Outbound header values](#outbound-header-values) |
 | `AdditionalVisibleOutboundHeaders` | not set | `SerilogStepUp__AdditionalVisibleOutboundHeaders__0` | Headers appended to the effective `VisibleOutboundHeaders`; the built-in list stays unless `VisibleOutboundHeaders` is configured |
 | `TrustForwardedHeaders` | `false` | - | When `true`, `ClientIp` is taken from the first `X-Forwarded-For` entry (v2 behavior). Only enable behind a proxy you control with `ForwardedHeadersMiddleware`. See [Security](#security). |

@@ -20,6 +20,7 @@ Tags before 1.8.0 predate this file.
 Measurements: .NET 11, `--job short`, see docs/performance/results-net11-refresh.md, "After the 10.3.0 changes".
 
 ### Added
+- **Behaviour change: sensitive query parameters are masked by default.** The values of `password`, `passwd`, `pwd`, `secret`, `client_secret`, `token`, `access_token`, `refresh_token`, `id_token`, `api_key`, `apikey`, `code`, `sig`, `signature`, `X-Amz-Signature`, `X-Amz-Credential`, `X-Amz-Security-Token` are written as `[REDACTED]`, name kept, in the completion event `QueryString`, the inbound request summary, the `LogRequest` span `http.target` and the `QueryString` of `Microsoft.AspNetCore.Hosting.Diagnostics` events, with or without `RedactionRegexes`, which still apply afterwards. Names match decoded, ignoring case, and a repeated parameter is masked each time. `http.target` now carries the masked query after the path. `SensitiveQueryParameters` replaces the built-in list and `AdditionalSensitiveQueryParameters` extends it; a blank entry fails validation. The startup report names the effective list. See MIGRATION.md.
 - The startup report writes a Warning for each `Serilog:WriteTo` entry named `Console` while `EnableConsoleLogging` is `true`, and for each entry named `OpenTelemetry` while `EnableOtlpExporter` is `true`, naming the key and the library output it duplicates: every event it receives is written twice. Nothing else changes.
 
 ### Fixed
