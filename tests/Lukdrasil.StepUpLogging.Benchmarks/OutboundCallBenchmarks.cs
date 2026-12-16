@@ -13,8 +13,9 @@ namespace Lukdrasil.StepUpLogging.Benchmarks;
 /// <c>System.Net.Http.HttpClient</c>, a framework category default (ADR 0029) that drops all four. <c>PlainSerilog</c>
 /// is an application's own Serilog logger at Information with that category overridden to Warning, which never
 /// builds them. <c>StepUp</c> is the library as it
-/// is: the Verbose root builds all four and the header masking predicate (ADR 0048) runs per header.
-/// <c>StepUpRootOverride</c> adds <c>Serilog:MinimumLevel:Override:System.Net.Http.HttpClient</c> at Warning.
+/// is: the root cutoff (ADR 0049) drops all four before they are built. <c>StepUpRootVerbose</c> adds
+/// <c>Serilog:MinimumLevel:Override:System.Net.Http.HttpClient</c> at Verbose, which replaces the cutoff, so all four
+/// are built and the header masking predicate (ADR 0048) runs per header: the cost before ADR 0049.
 /// <c>StepUpOutboundSummary</c> turns <c>AlwaysLogOutboundRequestSummary</c> on.
 /// </summary>
 [MemoryDiagnoser]
@@ -28,7 +29,7 @@ public class OutboundCallBenchmarks
     private static readonly Dictionary<OutboundScenario, KeyValuePair<string, string?>[]> ScenarioSettings = new()
     {
         [OutboundScenario.StepUp] = [],
-        [OutboundScenario.StepUpRootOverride] = [KeyValuePair.Create<string, string?>("Serilog:MinimumLevel:Override:System.Net.Http.HttpClient", "Warning")],
+        [OutboundScenario.StepUpRootVerbose] = [KeyValuePair.Create<string, string?>("Serilog:MinimumLevel:Override:System.Net.Http.HttpClient", "Verbose")],
         [OutboundScenario.StepUpOutboundSummary] = [BenchmarkFixtures.StepUpSetting("AlwaysLogOutboundRequestSummary", "true")],
     };
 
@@ -45,15 +46,15 @@ public class OutboundCallBenchmarks
         /// <summary><c>AddStepUpLogging()</c> with no option changed.</summary>
         StepUp,
 
-        /// <summary><c>AddStepUpLogging()</c> with <c>Serilog:MinimumLevel:Override:System.Net.Http.HttpClient</c> at Warning.</summary>
-        StepUpRootOverride,
+        /// <summary><c>AddStepUpLogging()</c> with <c>Serilog:MinimumLevel:Override:System.Net.Http.HttpClient</c> at Verbose, replacing the cutoff.</summary>
+        StepUpRootVerbose,
 
         /// <summary><c>AddStepUpLogging()</c> with <c>AlwaysLogOutboundRequestSummary</c> on.</summary>
         StepUpOutboundSummary,
     }
 
     /// <summary>The logging the host is built with.</summary>
-    [Params(OutboundScenario.PlainSerilog, OutboundScenario.StepUp, OutboundScenario.StepUpRootOverride, OutboundScenario.StepUpOutboundSummary)]
+    [Params(OutboundScenario.PlainSerilog, OutboundScenario.StepUp, OutboundScenario.StepUpRootVerbose, OutboundScenario.StepUpOutboundSummary)]
     public OutboundScenario Scenario { get; set; }
 
     /// <summary>How many custom request headers the call carries on top of Accept, User-Agent and Authorization.</summary>
@@ -77,7 +78,7 @@ public class OutboundCallBenchmarks
         }
 
         var headerEventsBuilt = _host.Services.GetRequiredService<ILoggerFactory>().CreateLogger(ClientHandlerCategory).IsEnabled(LogLevel.Trace);
-        BenchmarkFixtures.Require(headerEventsBuilt == (Scenario is OutboundScenario.StepUp or OutboundScenario.StepUpOutboundSummary), "the Trace header events are built in a scenario other than the library's default");
+        BenchmarkFixtures.Require(headerEventsBuilt == (Scenario == OutboundScenario.StepUpRootVerbose), "the Trace header events are built in a scenario other than the root override at Verbose");
 
         var expected = Scenario == OutboundScenario.StepUpOutboundSummary ? 1 : 0;
         var before = BenchmarkFixtures.ExportedEvents.Received + _plainEvents.Received;

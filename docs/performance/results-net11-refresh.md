@@ -120,3 +120,21 @@ Until C1 is built, an application can get its effect for the HTTP client with co
 ```
 
 That entry also blocks those events in Diagnostic mode, and `StartupReport` warns about it.
+
+## C1: root cutoff (ADR 0049)
+
+Pending central run. The coordinator measures `OutboundCallBenchmarks` and `FrameworkEventBenchmarks` on .NET 11
+with `--job short` after merging, and records before and after here.
+
+Changes to the rows: the default scenario now has the root cutoff, so the old "override at Warning" scenario
+(`FrameworkEventBenchmarks.RootOverride`, `OutboundCallBenchmarks.StepUpRootOverride`) would repeat it. Each is
+replaced by an override at Verbose (`RootVerbose`, `StepUpRootVerbose`), which replaces the cutoff and so measures
+the path before ADR 0049. Before is the `Default` and `StepUp` rows above.
+
+| Row | Before (`Default` / `StepUp` above) | After (`Default` / `StepUp`) | `RootVerbose` / `StepUpRootVerbose` |
+|---|---|---|---|
+| Hosting "Request starting", Information | 460 ns, 1568 B | pending central run | pending central run |
+| Routing "Request matched endpoint", Debug | 163 ns, 352 B | pending central run | pending central run |
+| Outbound call, 0 extra headers | 8,008 ns, 25.09 KB | pending central run | pending central run |
+| Outbound call, 8 extra headers | 8,343 ns, 26.98 KB | pending central run | pending central run |
+| Outbound call with `AlwaysLogOutboundRequestSummary`, 0 / 8 extra headers | 8,904 ns, 28.02 KB / 9,725 ns, 29.91 KB | pending central run | n/a |
