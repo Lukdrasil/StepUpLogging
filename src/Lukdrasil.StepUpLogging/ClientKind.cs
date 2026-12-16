@@ -33,6 +33,17 @@ internal static class ClientKind
             return None;
         }
 
-        return Rules.FirstOrDefault(rule => rule.Tokens.Any(token => userAgent.Contains(token, StringComparison.OrdinalIgnoreCase))).Kind ?? Unknown;
+        foreach (var (kind, tokens) in Rules)
+        {
+            foreach (var token in tokens)
+            {
+                if (userAgent.Contains(token, StringComparison.OrdinalIgnoreCase))
+                {
+                    return kind;
+                }
+            }
+        }
+
+        return Unknown;
     }
 }

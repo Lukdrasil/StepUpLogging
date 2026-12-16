@@ -37,4 +37,18 @@ public class ClientKindTests
     {
         Assert.Equal("None", ClientKind.Classify(userAgent));
     }
+
+    [Fact]
+    public void Classify_AllocatesNothing()
+    {
+        ClientKind.Classify("MyService/1.0");
+        ClientKind.Classify("Mozilla/5.0 (Windows NT 10.0) Chrome/120");
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        ClientKind.Classify("MyService/1.0");
+        ClientKind.Classify("Mozilla/5.0 (Windows NT 10.0) Chrome/120");
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(0, allocated);
+    }
 }
