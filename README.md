@@ -49,6 +49,10 @@ built, into what may be the JSON console output. `UseStepUpRequestLogging()` wri
 body or ends the request early, because it sees only the requests that reach it. Log through `ILogger<T>`
 as usual.
 
+Adding the library to an app that already logs, or upgrading it, with an agent? Give the agent
+[docs/agents/upgrade-consumer.md](docs/agents/upgrade-consumer.md): it removes every other log writer and proves
+that each record is written once, by the library, with no secret in it.
+
 ### 3. Set what your deployment needs
 
 Nothing is required. What you set depends on where the logs go:

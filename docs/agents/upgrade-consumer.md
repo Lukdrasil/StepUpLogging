@@ -70,7 +70,8 @@ warnings as errors if the repository does, and run its tests.
 
 1. **One Serilog registration.** Remove `UseSerilog(...)`, `AddSerilog(...)` and any `LoggerConfiguration` that
    builds the host logger. `AddStepUpLogging()` is the only one. A Serilog registration made after it replaces the
-   StepUp pipeline completely.
+   StepUp pipeline completely: from 10.3.0 `UseStepUpRequestLogging()` then throws at startup, and a host without
+   it (a worker, a tool) runs with no StepUp output and no warning.
 2. **One request middleware.** Remove `UseSerilogRequestLogging(...)` and `Configure<RequestLoggingOptions>`. Call
    `UseStepUpRequestLogging()` once, right after `builder.Build()`, before `UseStaticFiles`, `UseRouting` and
    authentication. A kept Serilog request middleware writes a second completion event per request, and its

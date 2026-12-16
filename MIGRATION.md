@@ -1,3 +1,6 @@
+Upgrading with an agent? [docs/agents/upgrade-consumer.md](docs/agents/upgrade-consumer.md) is a prompt that applies
+these sections in order and then proves that only the library writes logs.
+
 # Migrating to v10.3.0
 
 ## `ILogger.IsEnabled` is false below `Warning` for cut framework categories
