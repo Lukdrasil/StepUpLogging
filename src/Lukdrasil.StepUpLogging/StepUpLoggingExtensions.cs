@@ -182,7 +182,7 @@ public static class StepUpLoggingExtensions
             ServiceDescriptor.Singleton<IValidateOptions<StepUpLoggingOptions>>(new StepUpLoggingOptionsValidator(configSectionName)));
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IHttpMessageHandlerBuilderFilter, OutboundRequestSummaryFilter>());
         builder.Services.ConfigureHttpClientDefaults(client =>
-            client.Services.AddSingleton<IConfigureOptions<HttpClientFactoryOptions>, HttpClientHeaderLogging>());
+            client.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IConfigureOptions<HttpClientFactoryOptions>, HttpClientHeaderLogging>()));
         builder.Services.TryAddEnumerable(
             ServiceDescriptor.Singleton<IPostConfigureOptions<HttpClientFactoryOptions>, HttpClientHeaderLogging>());
 
