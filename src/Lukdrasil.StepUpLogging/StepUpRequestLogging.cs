@@ -12,9 +12,10 @@ namespace Lukdrasil.StepUpLogging;
 /// <summary>
 /// Inbound request logging: the request summary middleware, the early body buffering (ADR 0004), and the Serilog
 /// request completion event with its redacted path, query, route values, headers, client address, token id and,
-/// while stepped up or on a 5xx, the request body (ADR 0009, ADR 0011).
+/// while stepped up or on a 5xx, the request body (ADR 0009, ADR 0011). A completion event below Warning that
+/// <paramref name="gate"/> drops gets none of these fields; without a gate every completion event gets them.
 /// </summary>
-internal sealed class StepUpRequestLogging(StepUpSettings settings, StepUpLoggingController controller, CompiledRedactionPatterns patterns)
+internal sealed class StepUpRequestLogging(StepUpSettings settings, StepUpLoggingController controller, CompiledRedactionPatterns patterns, EnrichmentGate? gate = null)
 {
     // Read a margin beyond the limit so a secret straddling the cut still matches its pattern (ADR 0009 F2).
     private const int RedactionMargin = 256;
@@ -26,7 +27,13 @@ internal sealed class StepUpRequestLogging(StepUpSettings settings, StepUpLoggin
     private static readonly Counter<long> BodyCaptureCounter = Meter.CreateCounter<long>("request_body_captured_total", "count", "Number of requests with captured body");
     private static readonly Counter<long> RedactionCounter = Meter.CreateCounter<long>("request_redaction_applied_total", "count", "Number of requests with redaction applied");
 
+    // The request whose completion event LevelNotingThrow found dropped on this thread. Serilog calls GetLevel and
+    // then EnrichDiagnosticContext on the same thread with no await between them, so Enrich finds it there.
+    [ThreadStatic]
+    private static HttpContext? _dropped;
+
     private readonly RequestSummaryWriter _summaries = new(settings, patterns, controller);
+    private readonly bool _completionAlwaysExported = settings.Categories.AlwaysExports(CompletionReceipt.SourceContext);
 
     /// <summary>Adds the request logging middleware to <paramref name="app"/>; completion events go to <paramref name="logger"/>.</summary>
     internal void UseIn(IApplicationBuilder app, ILogger? logger)
@@ -129,8 +136,17 @@ internal sealed class StepUpRequestLogging(StepUpSettings settings, StepUpLoggin
             context.Items[Threw] = true;
         }
 
-        return LevelOf(context, elapsedMs, exception);
+        var level = LevelOf(context, elapsedMs, exception);
+        _dropped = Drops(level) ? context : null;
+        return level;
     }
+
+    /// <summary>
+    /// Whether no sink can use a completion event of <paramref name="level"/> (ADR 0026). Warning and above are never
+    /// dropped here, so a failed request's event keeps its summary fields (ADR 0043).
+    /// </summary>
+    private bool Drops(LogEventLevel level)
+        => level < LogEventLevel.Warning && gate is not null && !_completionAlwaysExported && gate.Drops(level);
 
     /// <summary>The status of the request: an unhandled exception is answered with 500, which is not on the response while it propagates.</summary>
     private static int StatusOf(HttpContext context)
@@ -147,6 +163,12 @@ internal sealed class StepUpRequestLogging(StepUpSettings settings, StepUpLoggin
 
     internal void Enrich(IDiagnosticContext diagnosticContext, HttpContext context)
     {
+        if (ReferenceEquals(_dropped, context))
+        {
+            _dropped = null;
+            return;
+        }
+
         using var activity = StartLogRequestActivity(context);
         var request = context.Request;
         var redactions = new RedactionNotes(settings.ActivityInstrumentation);

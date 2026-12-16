@@ -152,3 +152,23 @@ the path before ADR 0049. Before is the `Default` and `StepUp` rows above.
 | Outbound call, 0 extra headers | 8,008 ns, 25.09 KB | pending central run | pending central run |
 | Outbound call, 8 extra headers | 8,343 ns, 26.98 KB | pending central run | pending central run |
 | Outbound call with `AlwaysLogOutboundRequestSummary`, 0 / 8 extra headers | 8,904 ns, 28.02 KB / 9,725 ns, 29.91 KB | pending central run | n/a |
+
+## C4: skipped request enrichment
+
+The request middleware collects no fields (headers, addresses, token ids, route values, query string) for a
+completion event below Warning that the enrichment gate drops: level below `min(live switch, StepUpLevel, Error)`
+(ADR 0026). It still collects them when the completion source is in `AlwaysExportCategories` or the `configure`
+hook adds a root sink. `RequestLoggingBenchmarks` gains `ExcludedPath`: the request goes to `/health`, whose
+Verbose completion event and summary are dropped, so the row exports nothing.
+
+**Pending central run.** Before is the new `ExcludedPath = True` rows run against the library at `a21c622`, after
+is the same rows at the C4 commit, both with `--job short` on .NET 11.
+
+| `RequestLoggingBenchmarks`, `ExcludedPath = True` | Before | After |
+|---|---|---|
+| Stepped False, 4 headers, summary off | pending | pending |
+| Stepped False, 32 headers, summary off | pending | pending |
+| Stepped False, 32 headers, summary on | pending | pending |
+| Stepped True, 32 headers, summary off | pending | pending |
+
+The `ExcludedPath = False` rows must not change.

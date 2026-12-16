@@ -193,6 +193,12 @@ public static class StepUpLoggingExtensions
         builder.Services.AddSingleton(sp => CompiledRedactionPatterns.From(sp.GetRequiredService<StepUpSettings>().Options));
         builder.Services.AddSingleton(sp => new StepUpLoggingController(
             sp.GetRequiredService<StepUpSettings>(), null, sp.GetService<TimeProvider>() ?? TimeProvider.System));
+        if (configure is null)
+        {
+            // With the configure hook a consumer root sink sees every event, so no completion event may skip enrichment.
+            builder.Services.AddSingleton(sp => new EnrichmentGate(
+                sp.GetRequiredService<StepUpLoggingController>().LevelSwitch, sp.GetRequiredService<StepUpSettings>().StepUpLevel));
+        }
 
         builder.Services.AddSerilog((services, lc) =>
             new StepUpPipeline(builder, services.GetRequiredService<StepUpSettings>(), services.GetRequiredService<CompiledRedactionPatterns>(), logFilePath)
@@ -236,7 +242,7 @@ public static class StepUpLoggingExtensions
     public static IApplicationBuilder UseStepUpRequestLogging(this IApplicationBuilder app)
     {
         var services = app.ApplicationServices;
-        new StepUpRequestLogging(services.GetRequiredService<StepUpSettings>(), services.GetRequiredService<StepUpLoggingController>(), services.GetRequiredService<CompiledRedactionPatterns>())
+        new StepUpRequestLogging(services.GetRequiredService<StepUpSettings>(), services.GetRequiredService<StepUpLoggingController>(), services.GetRequiredService<CompiledRedactionPatterns>(), services.GetService<EnrichmentGate>())
             .UseIn(app, services.GetService<Serilog.ILogger>());
         return app;
     }

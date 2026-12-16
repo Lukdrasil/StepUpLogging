@@ -27,6 +27,7 @@ namespace Lukdrasil.StepUpLogging.Tests
         {
             private readonly ConcurrentQueue<LogEvent> _events = new();
             public LogEvent[] Summaries => _events.Where(e => LogProperties.HasFlag(e, LogProperties.IsRequestSummary)).ToArray();
+            public LogEvent[] Events => _events.ToArray();
             public void Emit(LogEvent logEvent) => _events.Enqueue(logEvent);
         }
 
@@ -165,6 +166,97 @@ namespace Lukdrasil.StepUpLogging.Tests
 
             var summary = Assert.Single(capture.Summaries);
             Assert.False(summary.Properties.ContainsKey("Jti"));
+        }
+
+        private static async Task SendHealthProbe(Dictionary<string, string?> settings, Action<IServiceProvider, LoggerConfiguration>? configure = null)
+        {
+            var builder = WebApplication.CreateBuilder();
+            builder.WebHost.UseTestServer();
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["SerilogStepUp:EnableOtlpExporter"] = "false" });
+            builder.Configuration.AddInMemoryCollection(settings);
+            if (configure is null)
+            {
+                builder.AddStepUpLogging();
+            }
+            else
+            {
+                builder.AddStepUpLogging(configure);
+            }
+
+            await using var app = builder.Build();
+            app.UseStepUpRequestLogging();
+            app.MapGet("/health", () => "ok");
+
+            await app.StartAsync(TestContext.Current.CancellationToken);
+            using var client = app.GetTestClient();
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/health?probe=liveness");
+            request.Headers.Add("X-Probe", "kubelet");
+            using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+            await app.StopAsync(TestContext.Current.CancellationToken);
+        }
+
+        private static void AssertCarriesRequestFields(IEnumerable<LogEvent> events)
+        {
+            var completion = Assert.Single(events, e => e.Properties.TryGetValue("SourceContext", out var source)
+                && source is ScalarValue { Value: CompletionReceipt.SourceContext });
+            Assert.Equal(LogEventLevel.Verbose, completion.Level);
+            Assert.Contains("kubelet", completion.Properties["Headers"].ToString());
+            Assert.Equal("\"?probe=liveness\"", completion.Properties[LogProperties.QueryString].ToString());
+        }
+
+        [Fact]
+        public async Task ExcludedPathRequest_ExportedAtAVerboseSwitch_CarriesItsFields()
+        {
+            var captureKey = Guid.NewGuid().ToString("N");
+            try
+            {
+                await SendHealthProbe(new Dictionary<string, string?>
+                {
+                    ["SerilogStepUp:BaseLevel"] = "Verbose",
+                    ["SerilogStepUp:StepUpLevel"] = "Verbose",
+                    ["Serilog:Using:0"] = typeof(KeyedCaptureSink).Assembly.GetName().Name,
+                    ["Serilog:WriteTo:0:Name"] = nameof(KeyedCaptureSink.StepUpCapture),
+                    ["Serilog:WriteTo:0:Args:key"] = captureKey,
+                });
+
+                AssertCarriesRequestFields(KeyedCaptureSink.Events(captureKey));
+            }
+            finally
+            {
+                KeyedCaptureSink.Forget(captureKey);
+            }
+        }
+
+        [Fact]
+        public async Task ExcludedPathRequest_CompletionSourceAlwaysExported_CarriesItsFields()
+        {
+            var captureKey = Guid.NewGuid().ToString("N");
+            try
+            {
+                await SendHealthProbe(new Dictionary<string, string?>
+                {
+                    ["SerilogStepUp:AlwaysExportCategories:0"] = "Serilog.AspNetCore",
+                    ["Serilog:Using:0"] = typeof(KeyedCaptureSink).Assembly.GetName().Name,
+                    ["Serilog:WriteTo:0:Name"] = nameof(KeyedCaptureSink.StepUpCapture),
+                    ["Serilog:WriteTo:0:Args:key"] = captureKey,
+                });
+
+                AssertCarriesRequestFields(KeyedCaptureSink.Events(captureKey));
+            }
+            finally
+            {
+                KeyedCaptureSink.Forget(captureKey);
+            }
+        }
+
+        [Fact]
+        public async Task ExcludedPathRequest_SeenByAConsumerRootSink_CarriesItsFields()
+        {
+            var capture = new CaptureSink();
+
+            await SendHealthProbe([], (_, lc) => lc.WriteTo.Sink(capture));
+
+            AssertCarriesRequestFields(capture.Events);
         }
     }
 }

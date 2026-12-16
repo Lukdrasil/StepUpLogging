@@ -93,6 +93,9 @@ internal sealed class CategoryPolicy
     /// <summary>Whether this source exports at any level through the immediate route (<c>AlwaysExportCategories</c>).</summary>
     internal bool AlwaysExports(LogEvent logEvent) => CategoryPrefix.MatchesAny(logEvent, _alwaysExport);
 
+    /// <summary>Whether events of <paramref name="sourceContext"/> export at any level through the immediate route (<c>AlwaysExportCategories</c>).</summary>
+    internal bool AlwaysExports(string sourceContext) => CategoryPrefix.MatchesAny(sourceContext, _alwaysExport);
+
     private static RootCutoff[] CutoffsFor(FrameworkCategoryRule[] frameworkDefaults, string[] userKeys)
         => [.. frameworkDefaults
             .Where(rule => !rule.KeptInBuffer && !userKeys.Any(key => CategoryPrefix.Matches(rule.Prefix, key)))
