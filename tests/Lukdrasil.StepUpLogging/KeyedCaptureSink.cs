@@ -10,9 +10,13 @@ public static class KeyedCaptureSink
 {
     private static readonly ConcurrentDictionary<string, ConcurrentQueue<LogEvent>> Captured = new();
     private static readonly ConcurrentDictionary<string, int> Disposed = new();
+    private static readonly ConcurrentDictionary<string, int> Created = new();
 
     public static LoggerConfiguration StepUpCapture(this LoggerSinkConfiguration sinkConfiguration, string key, LoggingLevelSwitch? levelSwitch = null)
-        => sinkConfiguration.Sink(new Sink(Captured.GetOrAdd(key, _ => new ConcurrentQueue<LogEvent>())), levelSwitch: levelSwitch);
+    {
+        Created.AddOrUpdate(key, 1, (_, count) => count + 1);
+        return sinkConfiguration.Sink(new Sink(key, Captured.GetOrAdd(key, _ => new ConcurrentQueue<LogEvent>())), levelSwitch: levelSwitch);
+    }
 
     /// <summary>Audit-sink form of <c>StepUpCapture</c>: captures the events an audit sink receives under <paramref name="key"/>.</summary>
     public static LoggerConfiguration StepUpAuditCapture(
@@ -41,13 +45,17 @@ public static class KeyedCaptureSink
     public static LogEvent[] Events(string key)
         => Captured.TryGetValue(key, out var events) ? events.ToArray() : [];
 
-    /// <summary>How many times the audit sinks capturing under <paramref name="key"/> were disposed.</summary>
+    /// <summary>How many times the sinks capturing under <paramref name="key"/> were disposed.</summary>
     public static int DisposeCount(string key) => Disposed.GetValueOrDefault(key);
+
+    /// <summary>How many <c>StepUpCapture</c> sinks were built under <paramref name="key"/>.</summary>
+    public static int CreatedCount(string key) => Created.GetValueOrDefault(key);
 
     public static void Forget(string key)
     {
         Captured.TryRemove(key, out _);
         Disposed.TryRemove(key, out _);
+        Created.TryRemove(key, out _);
     }
 
     private static LogEvent Snapshot(LogEvent logEvent)
@@ -58,9 +66,11 @@ public static class KeyedCaptureSink
             logEvent.MessageTemplate,
             logEvent.Properties.Select(p => new LogEventProperty(p.Key, p.Value)));
 
-    private sealed class Sink(ConcurrentQueue<LogEvent> events) : ILogEventSink
+    private sealed class Sink(string key, ConcurrentQueue<LogEvent> events) : ILogEventSink, IDisposable
     {
         public void Emit(LogEvent logEvent) => events.Enqueue(logEvent);
+
+        public void Dispose() => Disposed.AddOrUpdate(key, 1, (_, count) => count + 1);
     }
 
     private sealed class AuditSink(string key, ConcurrentQueue<LogEvent> events) : ILogEventSink, IDisposable

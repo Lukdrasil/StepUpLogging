@@ -1358,7 +1358,7 @@ the entries you still want in it.
 - Daily rolling files with 30-day retention
 - Enable via `logFilePath` parameter in `AddStepUpLogging()`
 
-**Config-Declared Sinks** — User-defined `Serilog:WriteTo` sinks in configuration now receive bypass-routed events (immediate logs, request summaries, pre-error buffer flushes) in addition to gated logs. If using a config File sink, set `shared: true` to prevent file lock contention between the two loggers writing to the same file (ADR 0003).
+**Config-Declared Sinks** — User-defined `Serilog:WriteTo` sinks in configuration now receive bypass-routed events (immediate logs, request summaries, pre-error buffer flushes) in addition to gated logs. Each entry is built once, and both loggers write to that one instance, so a config File sink needs no `shared: true` (ADR 0003).
 
 ## Configuration Options
 

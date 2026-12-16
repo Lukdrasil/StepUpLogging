@@ -50,12 +50,12 @@ internal sealed class StepUpPipeline(IHostApplicationBuilder builder, StepUpSett
         Func<LogEvent, bool> needsEnrichment = services.GetRequiredService<EnrichmentGate>().Needs;
         ApplyRootEnrichers(lc, needsEnrichment);
 
-        var auditSinks = CreateAuditSinkLogger(builder.Configuration);
-        var bypassLogger = CreateBypassLogger(gatedConfig, auditSinks);
+        ILogger?[] configSinks = [CreateConfigSinkLogger(gatedConfig, WriteToSection), CreateConfigSinkLogger(builder.Configuration, AuditToSection)];
+        var bypassLogger = CreateBypassLogger(configSinks);
         controller.SetSummaryLogger(bypassLogger);
         StartupReport.Write(bypassLogger, settings, optionsSection, builder.Configuration, logFilePath, controller);
 
-        WriteRootSinks(lc, controller, CreateGatedLogger(gatedConfig, auditSinks), bypassLogger);
+        WriteRootSinks(lc, controller, CreateGatedLogger(configSinks), bypassLogger);
         configure?.Invoke(services, lc);
         ApplyRedactionEnricher(lc, needsEnrichment);
     }
@@ -207,22 +207,23 @@ internal sealed class StepUpPipeline(IHostApplicationBuilder builder, StepUpSett
     }
 
     /// <summary>
-    /// The output logger behind the step-up gate. Config-declared <c>Serilog:WriteTo</c> sinks join the library's
-    /// own; it has no enrichers, since events arrive enriched from the root.
+    /// The output logger behind the step-up gate. It writes to the library's own outputs and to
+    /// <paramref name="configSinks"/>; it has no enrichers, since events arrive enriched from the root.
     /// </summary>
-    private ILogger CreateGatedLogger(IConfiguration gatedConfig, ILogger? auditSinks)
-        => WithOutputs(new LoggerConfiguration().MinimumLevel.Verbose(), gatedConfig, auditSinks, ownsAuditSinks: false).CreateLogger();
+    private ILogger CreateGatedLogger(ILogger?[] configSinks)
+        => WithOutputs(new LoggerConfiguration().MinimumLevel.Verbose(), configSinks, ownsConfigSinks: false).CreateLogger();
 
     /// <summary>
-    /// The sinks declared in <c>Serilog:AuditTo</c>, or <see langword="null"/> when there are none. One logger that
-    /// both output loggers write to (ADR 0047): on the Verbose root they would export every event, and built once per
-    /// output logger an audit File sink, which has no <c>shared</c> argument, could not open its file twice.
+    /// The sinks declared in one config section (<c>Serilog:WriteTo</c> or <c>Serilog:AuditTo</c>), or
+    /// <see langword="null"/> when it declares none. Built once and written to by both output loggers (ADR 0003,
+    /// ADR 0047): on the Verbose root they would export every event, and built once per output logger a File sink
+    /// would open its file twice and interleave the two writers' lines.
     /// </summary>
-    private static ILogger? CreateAuditSinkLogger(IConfiguration appConfig)
-        => appConfig.GetSection(AuditToSection).GetChildren().Any()
+    private static ILogger? CreateConfigSinkLogger(IConfiguration appConfig, string sinkSection)
+        => appConfig.GetSection(sinkSection).GetChildren().Any()
             ? SerilogConfigurationAssemblies.ReadSerilogSection(
                 new LoggerConfiguration().MinimumLevel.Verbose(),
-                SinksOf(appConfig, AuditToSection)).CreateLogger()
+                SinksOf(appConfig, sinkSection)).CreateLogger()
             : null;
 
     /// <summary>
@@ -231,25 +232,23 @@ internal sealed class StepUpPipeline(IHostApplicationBuilder builder, StepUpSett
     /// the OTLP exporter off.
     /// </summary>
     /// <remarks>
-    /// A config-declared File sink attaches to both output loggers. Without <c>shared:true</c> the two writers
-    /// contend for the file lock and one silently drops its output (ADR 0003). The bypass logger disposes
-    /// <paramref name="auditSinks"/>, because the controller disposes it after the root logger and its gated output.
+    /// The bypass logger disposes <paramref name="configSinks"/>, because the controller disposes it after the root
+    /// logger and its gated output.
     /// </remarks>
-    private ILogger CreateBypassLogger(IConfiguration gatedConfig, ILogger? auditSinks)
+    private ILogger CreateBypassLogger(ILogger?[] configSinks)
     {
         var cfg = new LoggerConfiguration().MinimumLevel.Verbose();
         cfg.Enrich.FromLogContext();
         ApplyCommonEnrichers(cfg.Enrich);
-        return WithOutputs(cfg, gatedConfig, auditSinks, ownsAuditSinks: true).CreateLogger();
+        return WithOutputs(cfg, configSinks, ownsConfigSinks: true).CreateLogger();
     }
 
-    private LoggerConfiguration WithOutputs(LoggerConfiguration cfg, IConfiguration gatedConfig, ILogger? auditSinks, bool ownsAuditSinks)
+    private LoggerConfiguration WithOutputs(LoggerConfiguration cfg, ILogger?[] configSinks, bool ownsConfigSinks)
     {
-        SerilogConfigurationAssemblies.ReadSerilogSection(cfg, gatedConfig);
         OutputSinks.WriteTo(cfg, Options, builder.Environment.ContentRootPath, logFilePath);
-        if (auditSinks is not null)
+        foreach (var sinks in configSinks.OfType<ILogger>())
         {
-            cfg.WriteTo.Logger(auditSinks, attemptDispose: ownsAuditSinks);
+            cfg.WriteTo.Logger(sinks, attemptDispose: ownsConfigSinks);
         }
 
         return cfg;

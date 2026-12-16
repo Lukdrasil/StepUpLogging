@@ -17,6 +17,9 @@ Tags before 1.8.0 predate this file.
 
 Measurements: .NET 11, `--job short`, see docs/performance/results-net11-refresh.md, "After the 10.3.0 changes".
 
+### Fixed
+- A `Serilog:WriteTo` File sink without `shared: true` corrupted lines: each entry was built twice, once for the gated and once for the bypass output, and the two instances interleaved their writes to one file. Each entry is now built once and both outputs write to it, as `Serilog:AuditTo` sinks already were, so `shared: true` is no longer needed. Gating is unchanged (ADR 0003).
+
 ## [10.2.0] - 2026-12-16
 
 ### Changed

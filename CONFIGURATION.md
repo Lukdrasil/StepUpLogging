@@ -571,7 +571,7 @@ OTEL_SERVICE_NAME=orders-api
 
 The library also reads the standard `Serilog` section with Serilog's own configuration reader. A few keys behave in a special way:
 
-- **`Serilog:WriteTo`**. Sinks declared here are attached behind the step-up gate, so they get the same events as the library's own outputs (ADR 0005).
+- **`Serilog:WriteTo`**. Sinks declared here are attached behind the step-up gate, so they get the same events as the library's own outputs (ADR 0005). Each entry is built once and receives both the gated and the bypass events, so a File sink needs no `shared: true` (ADR 0003).
 - **`Serilog:AuditTo`**. Sinks declared here are attached behind the step-up gate too, so they get the same events as `Serilog:WriteTo` (ADR 0047). An exception from such a sink goes to Serilog's `SelfLog` and does not reach the code that logged. For an audit trail that must not lose a record, use `IAuditLogger<T>`.
 - **`Serilog:Using`**. Names extra Serilog assemblies. In a Native AOT app, any config-only sink or enricher outside the library's own set must be listed here (ADR 0035).
 - **`Serilog:MinimumLevel:Default`** is replaced. The root always runs at `Verbose`, so the buffer and the trigger see every event. Use `BaseLevel` instead. `Serilog:MinimumLevel:Override` entries still apply, and still reload when the file changes (ADR 0012). An override can only make a category quieter: the event it drops never reaches the step-up, the buffer or the trigger. The startup report warns about each override that hides events the library would export (ADR 0047). Use `CategoryFloors` instead; a floor cannot go above `Warning`, so keep an `Error` or `Fatal` override only for a category whose errors must not be logged.
