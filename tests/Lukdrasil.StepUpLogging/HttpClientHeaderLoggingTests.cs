@@ -44,6 +44,13 @@ public class HttpClientHeaderLoggingTests
         return builder.Build();
     }
 
+    private static object? HeaderValue(LogEventPropertyValue value) => value switch
+    {
+        ScalarValue scalar => scalar.Value,
+        SequenceValue { Elements: [ScalarValue only] } => only.Value,
+        _ => throw new Xunit.Sdk.XunitException($"Unexpected header property shape: {value}"),
+    };
+
     private static Func<string, bool> Redacts(IHost host, string clientName)
         => host.Services.GetRequiredService<IOptionsMonitor<HttpClientFactoryOptions>>().Get(clientName).ShouldRedactHeaderValue;
 
@@ -307,8 +314,8 @@ public class HttpClientHeaderLoggingTests
             Assert.Contains("User-Agent: billing-client/1.0", rendered, StringComparison.Ordinal);
             Assert.Contains("Authorization: *", rendered, StringComparison.Ordinal);
             Assert.DoesNotContain("secret-token", rendered, StringComparison.Ordinal);
-            Assert.Equal("billing-client/1.0", ((ScalarValue)headers.Properties["User-Agent"]).Value);
-            Assert.Equal("*", ((ScalarValue)headers.Properties["Authorization"]).Value);
+            Assert.Equal("billing-client/1.0", HeaderValue(headers.Properties["User-Agent"]));
+            Assert.Equal("*", HeaderValue(headers.Properties["Authorization"]));
         }
         finally
         {
