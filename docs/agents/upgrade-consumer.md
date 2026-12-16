@@ -117,7 +117,10 @@ warnings as errors if the repository does, and run its tests.
    masked as `[REDACTED]` in every query the library logs for an inbound request, with no pattern configured. Add
    the app's own secret parameter names to `AdditionalSensitiveQueryParameters`. If the app uses `code` or another
    listed name for a value that is not secret and must stay visible, set `SensitiveQueryParameters` to the full list
-   without it; that option replaces the built-in list.
+   without it; that option replaces the built-in list. The list covers only the queries the library writes. A query
+   the app logs itself, such as `Request.QueryString` passed to a `{Query}` property, is covered only by
+   `RedactionRegexes` with `RedactLogEventProperties` on: add a pattern for each sensitive parameter such a call site
+   logs, or stop logging the query.
 
 **Done when** a search for each API named in rules 1 to 5 finds only `AddStepUpLogging` and `UseStepUpRequestLogging`,
 or a kept `Serilog:WriteTo` sink with a stated reason, and every secret-logging call site from step 1 is rewritten or
