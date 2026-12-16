@@ -129,11 +129,13 @@ internal static class BenchmarkFixtures
     /// sink is the <c>Counting</c> sink, so the benchmarks measure the pipeline and not an exporter.
     /// <paramref name="configure"/> is the consumer's Serilog hook; it runs on the Verbose root.
     /// <paramref name="logFilePath"/>, when given, adds the library's rolling file sink.
+    /// <paramref name="services"/>, when given, registers the scenario's own services (an HTTP client).
     /// </summary>
     internal static IHost BuildHost(
         IEnumerable<KeyValuePair<string, string?>> settings,
         Action<IServiceProvider, LoggerConfiguration>? configure = null,
-        string? logFilePath = null)
+        string? logFilePath = null,
+        Action<IServiceCollection>? services = null)
     {
         var builder = Host.CreateApplicationBuilder();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
@@ -144,6 +146,7 @@ internal static class BenchmarkFixtures
         });
         builder.Configuration.AddInMemoryCollection(settings);
         builder.AddStepUpLogging(configureOptions: null, configure: configure, logFilePath: logFilePath);
+        services?.Invoke(builder.Services);
         return builder.Build();
     }
 

@@ -21,7 +21,7 @@ public class AuditBenchmarks
     private AuditEvent _event = null!;
     private AuditEvent _enriched = null!;
 
-    /// <summary>Whether a request is current, so the record gets the client address and user agent.</summary>
+    /// <summary>Whether a request is current, so the record gets the client address (<c>ClientIpAudit</c> is <c>Full</c>) and user agent.</summary>
     [Params(false, true)]
     public bool WithHttpContext { get; set; }
 
@@ -37,7 +37,7 @@ public class AuditBenchmarks
             new AuditTrail(
                 _sink,
                 new FixedHttpContextAccessor { HttpContext = WithHttpContext ? BenchmarkFixtures.Request(headerCount: 8) : null },
-                new StepUpSettings(new StepUpLoggingOptions()),
+                new StepUpSettings(new StepUpLoggingOptions { ClientIpAudit = ClientIpMode.Full }),
                 BenchmarkFixtures.SamplePatterns(),
                 new DroppedRecordPolicy(Throws: false)),
             NullLogger<AuditBenchmarks>.Instance);

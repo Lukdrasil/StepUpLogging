@@ -1,6 +1,6 @@
 # Performance
 
-The benchmarks live in `tests/Lukdrasil.StepUpLogging.Benchmarks` (BenchmarkDotNet 0.15.8, .NET 11). They
+The benchmarks live in `tests/Lukdrasil.StepUpLogging.Benchmarks` (BenchmarkDotNet 0.16.0-preview.2, .NET 11). They
 measure the library's hot paths in isolation so a change to `src/` can be compared against a recorded number.
 
 - [baseline.md](baseline.md): what the Logging and Audit suites measured, on which machine and commit.
@@ -10,6 +10,7 @@ measure the library's hot paths in isolation so a change to `src/` can be compar
 - [results-prebuffer.md](results-prebuffer.md): the striped LRU and the on-demand ring of the pre-error buffer (ADR 0027), before and after.
 - [results-hold-cost.md](results-hold-cost.md): the stripe chosen from the last 4 characters of the trace id and the 4, 16, capacity ring (ADR 0027 amended), before and after.
 - [results-final.md](results-final.md): the final re-verification: every suite at the last commit against the baseline commit in one session, the request-logging allocation cut, the Disk suite, and the file and OTLP exporter rows.
+- [results-net11-refresh.md](results-net11-refresh.md): the Logging and Audit suites on .NET 11 at `2126cae`, framework events, factory `HttpClient` calls and the throw-site handler, and the improvement candidates that follow.
 - [otlp-collector.yaml](otlp-collector.yaml): the OpenTelemetry Collector configuration the `Exporter` suite sends to.
 
 The k6 load test in `tests/k6` measures a whole application under load. These benchmarks measure one
@@ -50,7 +51,7 @@ Every benchmark class carries exactly one suite category, which `--anyCategories
 
 | Category | Classes | Measures |
 |---|---|---|
-| `Logging` | `StepUpSinkBenchmarks`, `SideSinkBenchmarks`, `PreErrorBufferSinkBenchmarks`, `PreErrorBufferGrowthBenchmarks`, `EnricherBenchmarks`, `RedactionPatternBenchmarks`, `RedactionPerPatternBenchmarks`, `PipelineBenchmarks`, `DroppedPathBenchmarks`, `RequestLoggingBenchmarks`, `RequestSummaryBenchmarks`, `RequestPathRedactionBenchmarks` | CPU and allocation of the logging pipeline, per event or per request |
+| `Logging` | `StepUpSinkBenchmarks`, `SideSinkBenchmarks`, `PreErrorBufferSinkBenchmarks`, `PreErrorBufferGrowthBenchmarks`, `EnricherBenchmarks`, `RedactionPatternBenchmarks`, `RedactionPerPatternBenchmarks`, `PipelineBenchmarks`, `DroppedPathBenchmarks`, `RequestLoggingBenchmarks`, `RequestSummaryBenchmarks`, `RequestPathRedactionBenchmarks`, `FrameworkEventBenchmarks`, `OutboundCallBenchmarks`, `ThrowContextBenchmarks` | CPU and allocation of the logging pipeline, per event or per request |
 | `Audit` | `AuditBenchmarks` | CPU and allocation of an audit write before the disk |
 | `Disk` | `DurableWriteBenchmarks`, `FullSpoolDropBenchmarks`, `SpoolDrainBenchmarks` | The encrypted spool: fsync per record, the full-spool drop, the drain |
 | `Exporter` | `ExporterBenchmarks` | The pipeline with a real output sink behind it, a rolling file or OTLP to a local collector: warnings exported, an Error flush, requests while stepped up |
