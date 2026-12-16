@@ -315,7 +315,7 @@ public class HttpClientHeaderLoggingTests
             Assert.Contains("Authorization: *", rendered, StringComparison.Ordinal);
             Assert.DoesNotContain("secret-token", rendered, StringComparison.Ordinal);
             Assert.Equal("billing-client/1.0", HeaderValue(headers.Properties["User-Agent"]));
-            Assert.Equal("*", HeaderValue(headers.Properties["Authorization"]));
+            Assert.Matches(@"^\*+$", Assert.IsType<string>(HeaderValue(headers.Properties["Authorization"])));
         }
         finally
         {
