@@ -33,6 +33,17 @@ and flushed by an error again. To restore every prefix, and the 10.2.0 output wi
 If you set `Serilog:MinimumLevel:Override` for `System.Net.Http.HttpClient` at `Warning` to get this effect before
 10.3.0, remove it: the cutoff does the same, and unlike the override it is lifted in Diagnostic mode.
 
+## A replaced StepUp pipeline fails at startup
+
+**What changed.** `UseStepUpRequestLogging()` throws an `InvalidOperationException` when the StepUp logging pipeline was
+not built. That happens when `builder.Host.UseSerilog(...)` or `builder.Services.AddSerilog(...)` runs after
+`AddStepUpLogging()`: the last Serilog registration wins, so no StepUp output, step-up or startup report ran, and until
+10.3.0 nothing said so.
+
+**Migrate.** If the host now fails with this message, remove the other `UseSerilog` or `AddSerilog` call, or move
+`AddStepUpLogging()` after it. Sinks, enrichers and levels it set belong in the `Serilog` configuration section or the
+`configure` callback of `AddStepUpLogging`.
+
 ## Remove `UseSerilogRequestLogging`
 
 **What changed.** An app's own `app.UseSerilogRequestLogging(...)` or `services.Configure<RequestLoggingOptions>(...)`

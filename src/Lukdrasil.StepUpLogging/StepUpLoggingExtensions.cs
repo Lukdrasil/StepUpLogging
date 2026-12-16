@@ -245,10 +245,25 @@ public static class StepUpLoggingExtensions
     /// Integrates with StepUp logging to capture detailed request information when logging is stepped-up (on errors).
     /// Request completion events go to the DI <see cref="Serilog.ILogger"/>, not to the static <c>Log.Logger</c>.
     /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// The StepUp logging pipeline was not built because an <c>AddSerilog</c> or <c>UseSerilog</c> registered after
+    /// <c>AddStepUpLogging</c> replaced it.
+    /// </exception>
     public static IApplicationBuilder UseStepUpRequestLogging(this IApplicationBuilder app)
     {
         var services = app.ApplicationServices;
-        new StepUpRequestLogging(services.GetRequiredService<StepUpSettings>(), services.GetRequiredService<StepUpLoggingController>(), services.GetRequiredService<CompiledRedactionPatterns>(), services.GetService<EnrichmentGate>())
+        // Resolving the logger factory builds the logger; only the StepUp pipeline attaches the controller's bypass logger.
+        services.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>();
+        var controller = services.GetRequiredService<StepUpLoggingController>();
+        if (!controller.HasBypassLogger)
+        {
+            throw new InvalidOperationException(
+                "UseStepUpRequestLogging failed: the StepUp logging pipeline was not built. Another AddSerilog or " +
+                "UseSerilog registered after AddStepUpLogging replaced the logging pipeline, so no StepUp output, " +
+                "step-up or startup report runs. Remove that registration, or call AddStepUpLogging last.");
+        }
+
+        new StepUpRequestLogging(services.GetRequiredService<StepUpSettings>(), controller, services.GetRequiredService<CompiledRedactionPatterns>(), services.GetService<EnrichmentGate>())
             .UseIn(app, services.GetService<Serilog.ILogger>());
         return app;
     }

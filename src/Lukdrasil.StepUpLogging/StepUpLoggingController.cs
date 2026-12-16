@@ -109,6 +109,9 @@ public sealed class StepUpLoggingController : IDisposable
     /// </summary>
     internal Serilog.ILogger BypassLogger => _summaryLogger ?? Log.Logger;
 
+    /// <summary>Whether a bypass logger is attached: the pipeline built it, or the controller was built with one.</summary>
+    internal bool HasBypassLogger => _summaryLogger is not null;
+
     private DateTimeOffset StartDiagnostic()
     {
         lock (_gate)

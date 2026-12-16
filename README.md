@@ -41,7 +41,8 @@ app.Run();
 ```
 
 `AddStepUpLogging()` replaces the host's logging with Serilog and reads the `SerilogStepUp` configuration
-section. `UseStepUpRequestLogging()` writes one completion event per request; call it right after
+section. Register it after, or instead of, any other `UseSerilog` or `AddSerilog` call: the last Serilog registration
+wins, and `UseStepUpRequestLogging()` throws when another one replaced the StepUp pipeline. `UseStepUpRequestLogging()` writes one completion event per request; call it right after
 `builder.Build()`, before `UseStaticFiles`, `UseRouting`, authentication and anything that reads the request
 body or ends the request early, because it sees only the requests that reach it. Log through `ILogger<T>`
 as usual.
