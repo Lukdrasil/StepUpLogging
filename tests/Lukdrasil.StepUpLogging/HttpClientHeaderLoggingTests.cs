@@ -49,7 +49,7 @@ public class HttpClientHeaderLoggingTests
 
     [Theory]
     [MemberData(nameof(BuiltInVisibleHeaders))]
-    public void PlainClient_BuiltInVisibleHeader_IsNotRedacted(string header)
+    public void PlainClient_BuiltInVisibleHeader_IsNotMasked(string header)
     {
         using var host = Build(after: b => b.Services.AddHttpClient(ClientName));
 
@@ -57,7 +57,7 @@ public class HttpClientHeaderLoggingTests
     }
 
     [Fact]
-    public void PlainClient_UnlistedHeader_IsRedacted()
+    public void PlainClient_UnlistedHeader_IsMasked()
     {
         using var host = Build(after: b => b.Services.AddHttpClient(ClientName));
 
@@ -174,7 +174,7 @@ public class HttpClientHeaderLoggingTests
 
     [Theory]
     [MemberData(nameof(BuiltInSensitiveHeaders))]
-    public void ClientThatUnmasksEverything_BuiltInSensitiveHeader_IsRedacted(string header)
+    public void ClientThatUnmasksEverything_BuiltInSensitiveHeader_IsMasked(string header)
     {
         using var host = Build(after: b => b.Services.AddHttpClient(ClientName).RedactLoggedHeaders(_ => false));
 
@@ -183,7 +183,7 @@ public class HttpClientHeaderLoggingTests
     }
 
     [Fact]
-    public void ClientThatUnmasksEverything_AdditionalSensitiveHeader_IsRedacted()
+    public void ClientThatUnmasksEverything_AdditionalSensitiveHeader_IsMasked()
     {
         using var host = Build(
             before: b => b.Configuration["SerilogStepUp:AdditionalSensitiveHeaders:0"] = "X-Vendor-Secret",
@@ -194,7 +194,7 @@ public class HttpClientHeaderLoggingTests
 
     [Theory]
     [MemberData(nameof(ClientIpHeaders))]
-    public void ClientThatUnmasksEverything_ClientIpHeaderUnderPrefix_IsRedacted(string header)
+    public void ClientThatUnmasksEverything_ClientIpHeaderUnderPrefix_IsMasked(string header)
     {
         using var host = Build(
             before: b => b.Configuration["SerilogStepUp:ClientIpLogging"] = "Prefix",
@@ -205,13 +205,50 @@ public class HttpClientHeaderLoggingTests
 
     [Theory]
     [MemberData(nameof(ClientIpHeaders))]
-    public void ClientThatUnmasksEverything_ClientIpHeaderUnderFull_IsNotRedacted(string header)
+    public void ClientThatUnmasksEverything_ClientIpHeaderUnderFull_IsNotMasked(string header)
     {
         using var host = Build(
             before: b => b.Configuration["SerilogStepUp:ClientIpLogging"] = "Full",
             after: b => b.Services.AddHttpClient(ClientName).RedactLoggedHeaders(_ => false));
 
         Assert.False(Redacts(host, ClientName)(header));
+    }
+
+    [Theory]
+    [InlineData("VisibleOutboundHeaders")]
+    [InlineData("AdditionalVisibleOutboundHeaders")]
+    public void PlainClient_SensitiveHeaderListedAsVisible_IsMasked(string option)
+    {
+        using var host = Build(
+            before: b => b.Configuration[$"SerilogStepUp:{option}:0"] = "Authorization",
+            after: b => b.Services.AddHttpClient(ClientName));
+
+        Assert.True(Redacts(host, ClientName)("Authorization"));
+    }
+
+    [Theory]
+    [MemberData(nameof(ClientIpHeaders))]
+    public void PlainClient_ClientIpHeaderListedAsVisibleUnderDefaultClientIpLogging_IsMasked(string header)
+    {
+        using var host = Build(
+            before: b => b.Configuration["SerilogStepUp:AdditionalVisibleOutboundHeaders:0"] = header,
+            after: b => b.Services.AddHttpClient(ClientName));
+
+        Assert.True(Redacts(host, ClientName)(header));
+    }
+
+    [Fact]
+    public void AddStepUpLogging_CalledTwice_RegistersTheHeaderLoggingConfigureStepOnce()
+    {
+        using var host = Build(after: b =>
+        {
+            b.AddStepUpLogging();
+            b.Services.AddHttpClient(ClientName);
+        });
+
+        Assert.Single(host.Services.GetServices<IConfigureOptions<HttpClientFactoryOptions>>().OfType<HttpClientHeaderLogging>());
+        Assert.False(Redacts(host, ClientName)("User-Agent"));
+        Assert.True(Redacts(host, ClientName)("X-Custom"));
     }
 
     [Fact]
@@ -243,21 +280,17 @@ public class HttpClientHeaderLoggingTests
         var captureKey = Guid.NewGuid().ToString("N");
         try
         {
-            var builder = Host.CreateApplicationBuilder();
-            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["SerilogStepUp:EnableOtlpExporter"] = "false",
-                ["SerilogStepUp:EnablePreErrorBuffering"] = "false",
-                ["SerilogStepUp:Mode"] = "AlwaysOn",
-                ["SerilogStepUp:StepUpLevel"] = "Verbose",
-                ["SerilogStepUp:CategoryFloors:System.Net.Http.HttpClient"] = "Verbose",
-                ["Serilog:Using:0"] = typeof(KeyedCaptureSink).Assembly.GetName().Name,
-                ["Serilog:WriteTo:0:Name"] = nameof(KeyedCaptureSink.StepUpCapture),
-                ["Serilog:WriteTo:0:Args:key"] = captureKey,
-            });
-            builder.AddStepUpLogging();
-            builder.Services.AddHttpClient(ClientName).ConfigurePrimaryHttpMessageHandler(() => new StubHandler());
-            using (var host = builder.Build())
+            using (var host = Build(
+                before: b => b.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["SerilogStepUp:Mode"] = "AlwaysOn",
+                    ["SerilogStepUp:StepUpLevel"] = "Verbose",
+                    ["SerilogStepUp:CategoryFloors:System.Net.Http.HttpClient"] = "Verbose",
+                    ["Serilog:Using:0"] = typeof(KeyedCaptureSink).Assembly.GetName().Name,
+                    ["Serilog:WriteTo:0:Name"] = nameof(KeyedCaptureSink.StepUpCapture),
+                    ["Serilog:WriteTo:0:Args:key"] = captureKey,
+                }),
+                after: b => b.Services.AddHttpClient(ClientName).ConfigurePrimaryHttpMessageHandler(() => new StubHandler())))
             {
                 using var request = new HttpRequestMessage(HttpMethod.Get, "http://billing.test/a");
                 request.Headers.UserAgent.ParseAdd("billing-client/1.0");
