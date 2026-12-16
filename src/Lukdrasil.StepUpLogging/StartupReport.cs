@@ -8,9 +8,9 @@ namespace Lukdrasil.StepUpLogging;
 /// What the library writes once at startup through the bypass logger: one Information line with the effective
 /// configuration, the root cutoffs included (ADR 0049), unless <see cref="StepUpLoggingOptions.WriteStartupSummary"/>
 /// is false, a Warning for each key under the options section that binds to nothing, for each option set to a value
-/// that has no effect and for each
-/// <c>Serilog:MinimumLevel:Override</c> entry that hides events the library would export (ADR 0047), a Warning when
-/// a level cannot raise verbosity (ADR 0007 warn-not-fail), and in Diagnostic mode a Warning with its window.
+/// that has no effect and for each <c>Serilog:MinimumLevel:Override</c> entry that hides events the library would
+/// export (ADR 0047), a Warning when a level cannot raise verbosity (ADR 0007 warn-not-fail), and in Diagnostic mode a
+/// Warning with its window.
 /// </summary>
 internal static class StartupReport
 {

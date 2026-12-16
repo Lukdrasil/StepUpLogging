@@ -63,7 +63,7 @@ public sealed class StepUpLoggingController : IDisposable
         _time = timeProvider;
         _lastTriggerTimestamp = timeProvider.GetTimestamp();
         LevelSwitch = new LoggingLevelSwitch(settings.InitialLevel);
-        RootCutoffs = [.. (rootCutoffs ?? []).Select(c => (c, new LoggingLevelSwitch(settings.Mode == StepUpMode.Diagnostic ? LogEventLevel.Verbose : c.Level)))];
+        RootCutoffs = [.. (rootCutoffs ?? []).Select(c => (c, new LoggingLevelSwitch(c.Level)))];
         if (settings.Mode == StepUpMode.Diagnostic)
         {
             DiagnosticExpiresAt = StartDiagnostic();
@@ -114,6 +114,11 @@ public sealed class StepUpLoggingController : IDisposable
         lock (_gate)
         {
             Volatile.Write(ref _diagnosticActive, true);
+            foreach (var (_, cutoffSwitch) in RootCutoffs)
+            {
+                cutoffSwitch.MinimumLevel = LogEventLevel.Verbose;
+            }
+
             DiagnosticActiveCounter.Add(1);
             _diagnosticTimer = _time.CreateTimer(_ => EndDiagnostic(), null, _settings.DiagnosticDuration, Timeout.InfiniteTimeSpan);
             return _time.GetUtcNow() + _settings.DiagnosticDuration;
