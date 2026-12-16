@@ -61,6 +61,8 @@ public class OptionsValidationTests
     [InlineData("StepUpCooldownSeconds", "-1")]
     [InlineData("MaxContinuousStepUpSeconds", "2")]
     [InlineData("CategoryFloors:Contoso.Payments", "Warnign")]
+    [InlineData("SensitiveQueryParameters:0", " ")]
+    [InlineData("AdditionalSensitiveQueryParameters:0", " ")]
     public void InvalidOption_FailsValidationNamingOnlyThatOption(string option, string value)
     {
         var ex = Assert.Throws<OptionsValidationException>(

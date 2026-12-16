@@ -27,6 +27,13 @@ internal sealed class StepUpSettings
         "X-RateLimit-Remaining", "X-RateLimit-Reset", "Server", "Via"
     ];
 
+    // The query parameters whose values are masked when SensitiveQueryParameters is not configured.
+    private static readonly string[] BuiltInSensitiveQueryParameters =
+    [
+        "password", "passwd", "pwd", "secret", "client_secret", "token", "access_token", "refresh_token", "id_token",
+        "api_key", "apikey", "code", "sig", "signature", "X-Amz-Signature", "X-Amz-Credential", "X-Amz-Security-Token"
+    ];
+
     private readonly ClientIpMode _clientIpLogging;
     private readonly ClientIpMode _clientErrorIpLogging;
     private readonly IReadOnlySet<string> _sensitiveHeaders;
@@ -52,6 +59,9 @@ internal sealed class StepUpSettings
         _sensitiveHeaders = SensitiveHeadersUnder(_clientIpLogging, options.AdditionalSensitiveHeaders);
         _clientErrorSensitiveHeaders = SensitiveHeadersUnder(_clientErrorIpLogging, options.AdditionalSensitiveHeaders);
         VisibleOutboundHeaders = new HashSet<string>(options.VisibleOutboundHeaders ?? [], StringComparer.OrdinalIgnoreCase);
+        SensitiveQueryParameters = new HashSet<string>(
+            [.. options.SensitiveQueryParameters ?? BuiltInSensitiveQueryParameters, .. options.AdditionalSensitiveQueryParameters ?? []],
+            StringComparer.OrdinalIgnoreCase);
         ActivityInstrumentation = options.EnableActivityInstrumentation;
         TrustForwardedHeaders = options.TrustForwardedHeaders;
         ClientIpAudit = options.ClientIpAudit;
@@ -119,6 +129,12 @@ internal sealed class StepUpSettings
     /// <c>ClientIpLogging</c> is <see cref="ClientIpMode.Full"/>, plus <see cref="StepUpLoggingOptions.AdditionalSensitiveHeaders"/>.
     /// </summary>
     internal IReadOnlySet<string> OutboundSensitiveHeaders => _sensitiveHeaders;
+
+    /// <summary>
+    /// The sensitive query parameters: <see cref="StepUpLoggingOptions.SensitiveQueryParameters"/>, else the built-in
+    /// list, plus <see cref="StepUpLoggingOptions.AdditionalSensitiveQueryParameters"/>, compared ignoring case.
+    /// </summary>
+    internal HashSet<string> SensitiveQueryParameters { get; }
 
     /// <summary>
     /// The client IP mode of the logs for a request answered with <paramref name="status"/>: on a client error
