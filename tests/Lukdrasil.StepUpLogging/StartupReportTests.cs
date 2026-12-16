@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using Microsoft.Extensions.Configuration;
 using Serilog.Events;
+using Serilog.Parsing;
 using DiagnosticHost = Lukdrasil.StepUpLogging.Tests.DiagnosticModeTests.DiagnosticHost;
 
 namespace Lukdrasil.StepUpLogging.Tests;
@@ -228,7 +229,15 @@ public class StartupReportTests
         using var run = StartWithSerilog([("EnableConsoleLogging", "true")], (key, name));
 
         var warning = Assert.Single(run.WithTemplate(StartupReport.DuplicateOutputTemplate));
-        Assert.Equal("Serilog:WriteTo:1 duplicates the library's console output (EnableConsoleLogging is true): every event it receives is written twice. Remove the entry or set EnableConsoleLogging to false.", warning.RenderMessage());
+        Assert.Equal("Serilog:WriteTo:1 duplicates the library's console output (EnableConsoleLogging is true): every event it receives is written twice. Remove the entry or set the option to false.", warning.RenderMessage());
+    }
+
+    [Fact]
+    public void DuplicateOutputTemplate_NamesEachPropertyOnce_SoSerilogBindsEveryArgument()
+    {
+        var names = new MessageTemplateParser().Parse(StartupReport.DuplicateOutputTemplate).Tokens.OfType<PropertyToken>().Select(t => t.PropertyName).ToList();
+
+        Assert.Equal(["Key", "Output", "Option"], names);
     }
 
     [Fact]

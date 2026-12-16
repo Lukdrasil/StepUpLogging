@@ -24,7 +24,7 @@ internal static class StartupReport
 
     internal const string SerilogOverrideTemplate = "{Key:l} is {Level:l}: the category's events below that level are dropped before the step-up, the pre-error buffer and the trigger see them. {Advice:l}";
 
-    internal const string DuplicateOutputTemplate = "{Key:l} duplicates the library's {Output:l} ({Option:l} is true): every event it receives is written twice. Remove the entry or set {Option:l} to false.";
+    internal const string DuplicateOutputTemplate = "{Key:l} duplicates the library's {Output:l} ({Option:l} is true): every event it receives is written twice. Remove the entry or set the option to false.";
 
     private const string UseFloorAdvice = "Use CategoryFloors instead.";
 
