@@ -9,8 +9,9 @@ namespace Lukdrasil.StepUpLogging;
 /// configuration, the root cutoffs included (ADR 0049), unless <see cref="StepUpLoggingOptions.WriteStartupSummary"/>
 /// is false, a Warning for each key under the options section that binds to nothing, for each option set to a value
 /// that has no effect and for each <c>Serilog:MinimumLevel:Override</c> entry that hides events the library would
-/// export (ADR 0047), a Warning for each <c>Serilog:WriteTo</c> Console or OpenTelemetry entry that duplicates the
-/// library's console output or OTLP log export, a Warning when a level cannot raise verbosity (ADR 0007 warn-not-fail), and in Diagnostic mode a
+/// export (ADR 0047), a Warning for each <c>Serilog:WriteTo</c> or <c>Serilog:AuditTo</c> Console or OpenTelemetry entry,
+/// also one nested in the <c>Args:configure</c> list of any entry, that duplicates the library's console output or OTLP
+/// log export, a Warning when a level cannot raise verbosity (ADR 0007 warn-not-fail), and in Diagnostic mode a
 /// Warning with its window.
 /// </summary>
 internal static class StartupReport
@@ -80,11 +81,21 @@ internal static class StartupReport
         WriteLevelWarnings(logger, settings, controller.DiagnosticExpiresAt);
     }
 
-    // A Serilog:WriteTo entry, by its Name or as a plain sink name, that writes where a library output already does.
+    // A Serilog:WriteTo or Serilog:AuditTo entry, by its Name or as a plain sink name, that writes where a library
+    // output already does, also inside the Args:configure list of any entry.
     private static IEnumerable<(string Key, string Output, string Option)> DuplicateOutputs(IConfiguration appConfig, StepUpLoggingOptions opts)
+        => DuplicateOutputs(appConfig.GetSection(StepUpPipeline.WriteToSection), opts)
+            .Concat(DuplicateOutputs(appConfig.GetSection(StepUpPipeline.AuditToSection), opts));
+
+    private static IEnumerable<(string Key, string Output, string Option)> DuplicateOutputs(IConfigurationSection sinks, StepUpLoggingOptions opts)
     {
-        foreach (var entry in appConfig.GetSection(StepUpPipeline.WriteToSection).GetChildren())
+        foreach (var entry in sinks.GetChildren())
         {
+            foreach (var nested in DuplicateOutputs(entry.GetSection("Args:configure"), opts))
+            {
+                yield return nested;
+            }
+
             var sink = entry["Name"] ?? entry.Value;
             if (opts.EnableConsoleLogging && string.Equals(sink, "Console", StringComparison.OrdinalIgnoreCase))
             {
