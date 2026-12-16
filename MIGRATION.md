@@ -43,6 +43,12 @@ not built. That happens when `builder.Host.UseSerilog(...)` or `builder.Services
 `AddStepUpLogging()`: the last Serilog registration wins, so no StepUp output, step-up or startup report ran, and until
 10.3.0 nothing said so.
 
+Hosts without HTTP now fail on a replaced pipeline too. `AddStepUpLogging()` registers a hosted service that throws the
+same exception when the host starts, so a worker or command-line host built with `Host.CreateApplicationBuilder()`
+fails at `StartAsync` (or `Run`). In a web app `UseStepUpRequestLogging()` still throws first. A host that is built but
+never started, such as a tool that only resolves services from `host.Services`, runs no hosted service and is not
+checked: make sure `AddStepUpLogging()` is the last Serilog registration there yourself.
+
 **Migrate.** If the host now fails with this message, remove the other `UseSerilog` or `AddSerilog` call, or move
 `AddStepUpLogging()` after it. Sinks, enrichers and levels it set belong in the `Serilog` configuration section or the
 `configure` callback of `AddStepUpLogging`.
