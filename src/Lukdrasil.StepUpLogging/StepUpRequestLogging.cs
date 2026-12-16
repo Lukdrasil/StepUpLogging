@@ -70,13 +70,13 @@ internal sealed class StepUpRequestLogging(StepUpSettings settings, StepUpLoggin
     /// <see cref="CompletionReceipt"/> records (ADR 0043). An unhandled exception must not swallow the summary, since
     /// failing requests are the ones worth summarizing, so it is written with 500 and the exception rethrown.
     /// </summary>
-    internal async Task SummarizeAsync(HttpContext context, Func<Task> next)
+    internal async Task SummarizeAsync(HttpContext context, RequestDelegate next)
     {
         var start = Stopwatch.GetTimestamp();
         var receipt = OmitsSummaryOnError ? CompletionReceipt.Issue() : null;
         try
         {
-            await next();
+            await next(context);
         }
         catch
         {
@@ -96,14 +96,14 @@ internal sealed class StepUpRequestLogging(StepUpSettings settings, StepUpLoggin
     /// Enables buffering before the endpoint reads the body, so <see cref="Enrich"/> can rewind and re-read it at
     /// completion. Doing it at completion was too late: the body was already consumed from a non-buffered stream.
     /// </summary>
-    private static Task BufferBody(HttpContext context, Func<Task> next)
+    private static Task BufferBody(HttpContext context, RequestDelegate next)
     {
         if (HasBody(context.Request))
         {
             context.Request.EnableBuffering();
         }
 
-        return next();
+        return next(context);
     }
 
     private static bool HasBody(HttpRequest request) => request.Method is "POST" or "PUT" or "PATCH";
