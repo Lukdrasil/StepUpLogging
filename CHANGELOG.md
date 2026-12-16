@@ -6,6 +6,17 @@ Releases from 1.8.0 onward are recorded here. Entries backfilled from each relea
 `PackageReleaseNotes` and, where those were not updated per release, from the commits between tags.
 Tags before 1.8.0 predate this file.
 
+## [10.2.0] - 2026-12-16
+
+### Changed
+- **Behaviour change: factory clients log the values of visible outbound headers.** Since .NET 9 every `IHttpClientFactory` client logs each header value in its header Trace events (EventId 102 and 103) as `*`. The library now sets a default for every client: the values of the visible outbound headers are shown, and every other value stays masked. The built-in list is `User-Agent`, `Accept`, `Content-Type`, `Content-Length`, `traceparent`, `X-Request-Id`, `X-Correlation-Id`, `Request-Id`, `Date`, `Allow`, `Retry-After`, `RateLimit`, `RateLimit-Policy`, `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`, `Server` and `Via`. A client's own `RedactLoggedHeaders` replaces the library default for that client, in either registration order. A sensitive header stays masked on every client, whatever the client sets. The audit client and the OTLP exporter clients keep .NET's mask-everything default. See MIGRATION.md and ADR 0048.
+- **Behaviour change: `WWW-Authenticate` is no longer a sensitive header.** It is a response header, so it never had an effect on inbound request logging. Outbound it stays masked unless you list it in `AdditionalVisibleOutboundHeaders`, for example to see why an upstream rejected a token.
+- `Set-Cookie`, `Proxy-Authenticate`, `Authentication-Info` and `X-Amz-Security-Token` are sensitive headers. The sensitive headers, including `AdditionalSensitiveHeaders`, apply to outbound header logs too, and so do the client IP headers unless `ClientIpLogging` is `Full`.
+
+### Added
+- `VisibleOutboundHeaders` replaces the built-in list of visible outbound headers; `[]` masks every value, as before 10.2.0. `AdditionalVisibleOutboundHeaders` adds headers to the effective list. Names match ignoring case, and blank entries are ignored.
+- The startup report writes a Warning for each visible outbound header that is also a sensitive header, because it stays masked.
+
 ## [10.1.0] - 2026-12-15
 
 ### Changed

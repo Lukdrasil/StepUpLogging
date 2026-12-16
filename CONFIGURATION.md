@@ -42,7 +42,7 @@ A few things to know:
 - **Names are case-insensitive.** `"baselevel"` works like `"BaseLevel"`. Level names are the Serilog ones: `Verbose`, `Debug`, `Information`, `Warning`, `Error`, `Fatal`.
 - **Invalid values stop the app.** The host refuses to start and the error names each bad key and the value it got (ADR 0007). A typo in a level name, a duration of 0 or a broken regex is caught at startup, not hours later.
 - **Options are read once at startup.** A change needs a restart.
-- **The startup report.** When the logger is built, the library writes one Information line with the effective configuration (mode, levels, outputs, client IP modes, request summary). It also writes a Warning for each key under `SerilogStepUp` that matches no option (often a typo), and a Warning for an option that has no effect. Examples: `ConsoleFormat` set while `EnableConsoleLogging` is false, `RedactLogEventProperties` set with no `RedactionRegexes`, or `RequestSummaryDetail` changed while no request summary is on, or `RequestSummaryOnError` set to `Omit` while `AlwaysLogRequestSummary` is false. It also warns when `StepUpLevel` or `DiagnosticLevel` is not more verbose than `BaseLevel`, because then stepping up changes nothing, and for each `Serilog:MinimumLevel:Override` that hides events the library would export.
+- **The startup report.** When the logger is built, the library writes one Information line with the effective configuration (mode, levels, outputs, client IP modes, request summary). It also writes a Warning for each key under `SerilogStepUp` that matches no option (often a typo), and a Warning for an option that has no effect. Examples: `ConsoleFormat` set while `EnableConsoleLogging` is false, `RedactLogEventProperties` set with no `RedactionRegexes`, or `RequestSummaryDetail` changed while no request summary is on, or `RequestSummaryOnError` set to `Omit` while `AlwaysLogRequestSummary` is false. It also warns when `StepUpLevel` or `DiagnosticLevel` is not more verbose than `BaseLevel`, because then stepping up changes nothing, for each `Serilog:MinimumLevel:Override` that hides events the library would export, and for each visible outbound header that is also a sensitive header.
 
 The encrypted spool audit sink is the one exception. Its options are set only in code. See [Audit and the encrypted spool](#audit-and-the-encrypted-spool).
 
@@ -235,10 +235,12 @@ Example: an access log in the short format, without the health and readiness pro
 | `RedactionRegexes` | string[] | `[]` | Regular expressions (text patterns) to redact. They are applied, ignoring case, to the request path, query string, headers, route values and request body. Each entry must be a valid regex. Keep the list short and each pattern narrow, because every pattern costs CPU on every request. |
 | `RedactLogEventProperties` | bool | `false` | Also applies `RedactionRegexes` to the string properties of your own log events, for example `logger.LogInformation("token={Token}", t)` (ADR 0022). It does not touch message text, so `$"token={t}"` (string interpolation) is never redacted. Do not put secrets in interpolated messages. Has no effect while `RedactionRegexes` is empty. |
 | `RedactionExemptProperties` | string[] or not set | not set, which means `["Jti", "Sid"]` | Property names that the patterns skip, for ids like `Jti` and `Sid` that a broad pattern (for example a bare UUID) would hide. Case-sensitive. A list you set replaces the default; `[""]` exempts nothing (ADR 0045). The request inputs (path, query, headers, route values, User-Agent, `X-Forwarded-For`, body) are always redacted whatever this list says (ADR 0031). |
-| `AdditionalSensitiveHeaders` | string[] | `[]` | Extra header names whose values are always hidden in the logged headers. Case-insensitive. |
+| `AdditionalSensitiveHeaders` | string[] | `[]` | Extra header names whose values are always hidden in the logged headers, of inbound requests and of outgoing calls. Case-insensitive. |
+| `VisibleOutboundHeaders` | string[] or not set | not set, which means the built-in list below | Headers whose values the header logs of `IHttpClientFactory` clients show. Every other value is logged as `*`. Case-insensitive, blank entries ignored. A list you set replaces the built-in one, and `[]` masks every value, as before 10.2.0. A sensitive header stays masked even when listed. See [Outbound header values](#outbound-header-values). |
+| `AdditionalVisibleOutboundHeaders` | string[] | not set (adds nothing) | Headers added to `VisibleOutboundHeaders`. Use it to add a header and keep the built-in list without repeating it. |
 
-These headers are always hidden, whatever you configure:
-`Authorization`, `Cookie`, `X-API-Key`, `X-Auth-Token`, `X-Access-Token`, `Authorization-Token`, `Proxy-Authorization`, `WWW-Authenticate`, `Sec-WebSocket-Key`.
+These headers are always hidden, in both directions, whatever you configure:
+`Authorization`, `Cookie`, `Set-Cookie`, `X-API-Key`, `X-Auth-Token`, `X-Access-Token`, `Authorization-Token`, `Proxy-Authorization`, `Proxy-Authenticate`, `Authentication-Info`, `X-Amz-Security-Token`, `Sec-WebSocket-Key`. The client IP headers (`X-Forwarded-For`, `Forwarded`, `X-Real-IP`, `X-Original-For`) are hidden too, unless the client IP mode is `Full` (see [Client IP](#client-ip)).
 
 Example: hide e-mail addresses and an API key header of your own, and keep an `OrderId` property of your own events in clear. A list you set replaces the default, so it names `Jti` and `Sid` again.
 
@@ -249,6 +251,27 @@ Example: hide e-mail addresses and an API key header of your own, and keep an `O
     "RedactLogEventProperties": true,
     "RedactionExemptProperties": [ "Jti", "Sid", "OrderId" ],
     "AdditionalSensitiveHeaders": [ "X-Partner-Key" ]
+  }
+}
+```
+
+### Outbound header values
+
+Since .NET 9 an `IHttpClientFactory` client logs each request and response header value in its header Trace events (EventId 102 and 103) as `*`. The library sets a default for every client: the values of the visible outbound headers are shown, and every other value stays `*` (ADR 0048). The built-in list:
+`User-Agent`, `Accept`, `Content-Type`, `Content-Length`, `traceparent`, `X-Request-Id`, `X-Correlation-Id`, `Request-Id`, `Date`, `Allow`, `Retry-After`, `RateLimit`, `RateLimit-Policy`, `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`, `Server`, `Via`.
+
+- **A client's own choice wins.** A client that calls `RedactLoggedHeaders` replaces the library default, whether it is registered before or after `AddStepUpLogging`. Your own `ConfigureHttpClientDefaults(b => b.RedactLoggedHeaders(...))` wins only when it is registered after `AddStepUpLogging`; registered before, the library default wins.
+- **Sensitive headers stay hidden.** Whatever a client or `VisibleOutboundHeaders` says, the sensitive headers above are logged as `*`. The startup report warns about each visible header that is also sensitive.
+- **The library's own clients** (the audit client and the OTLP exporter clients) keep .NET's default and log every value as `*`.
+- **No pattern redaction.** A visible header's value is logged as it is. `RedactionRegexes` apply to it only when `RedactLogEventProperties` is on.
+- **Export.** These are `Trace` events (Serilog `Verbose`) of `System.Net.Http.HttpClient`, which `FrameworkCategoryDefaults` `Recommended` floors at `Warning`. They are exported only when a `CategoryFloors` entry or Diagnostic mode lowers that floor and the level is at `Verbose`: a `"System.Net.Http.HttpClient": "Verbose"` floor with `StepUpLevel` `Verbose` (during a step-up, or always with `Mode` `AlwaysOn`), or `Diagnostic` mode with `DiagnosticLevel` `Verbose`.
+
+Example: also show a vendor request id and the 401 challenge of an upstream.
+
+```json
+{
+  "SerilogStepUp": {
+    "AdditionalVisibleOutboundHeaders": [ "x-ms-request-id", "WWW-Authenticate" ]
   }
 }
 ```

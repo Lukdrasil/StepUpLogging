@@ -14,8 +14,8 @@ public class RequestFieldBenchmarks
 {
     private static readonly HashSet<string> SensitiveHeaders = new(StringComparer.OrdinalIgnoreCase)
     {
-        "Authorization", "Cookie", "X-API-Key", "X-Auth-Token", "X-Access-Token",
-        "Authorization-Token", "Proxy-Authorization", "WWW-Authenticate", "Sec-WebSocket-Key"
+        "Authorization", "Cookie", "Set-Cookie", "X-API-Key", "X-Auth-Token", "X-Access-Token", "Authorization-Token",
+        "Proxy-Authorization", "Proxy-Authenticate", "Authentication-Info", "X-Amz-Security-Token", "Sec-WebSocket-Key"
     };
 
     private static readonly ExcludedPaths Excluded = new(["/healthz", "/metrics", "/health", "/internal/*"]);

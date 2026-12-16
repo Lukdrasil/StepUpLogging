@@ -1,3 +1,29 @@
+# Migrating to v10.2.0
+
+## Factory clients log the values of visible outbound headers
+
+**What changed.** The header Trace events of `IHttpClientFactory` clients (EventId 102 and 103) show the values of the
+visible outbound headers, such as `User-Agent`, `Content-Type`, `Retry-After` and `X-Request-Id`. Until 10.1.0 every
+value was logged as `*`. Every header that is not on the list, and every sensitive header, is still logged as `*`.
+`WWW-Authenticate` is no longer a sensitive header, so it can be made visible. These events are written at `Trace`, so
+they reach your logs only if you lowered the export level of `System.Net.Http.HttpClient` to `Verbose`. See
+CONFIGURATION.md, "Outbound header values".
+
+**Why.** A failed outgoing call should show which client made it, what the upstream answered with and how to find the
+call in the upstream's logs. See ADR 0048.
+
+**Migrate.** Nothing, unless your log reviewers expect only `*`. To restore the previous output:
+
+```json
+{ "SerilogStepUp": { "VisibleOutboundHeaders": [] } }
+```
+
+The values of visible headers do not pass through `RedactionRegexes` unless `RedactLogEventProperties` is on. A client
+that sets its own `RedactLoggedHeaders` keeps its choice, except that sensitive headers stay masked. A consumer's own
+`ConfigureHttpClientDefaults(b => b.RedactLoggedHeaders(...))` wins over the library default only when it is registered
+after `AddStepUpLogging`; registered before, the library default wins. To set one rule for every client, set
+`VisibleOutboundHeaders` instead.
+
 # Migrating to v10.1.0
 
 ## `Serilog:AuditTo` sinks sit behind the step-up

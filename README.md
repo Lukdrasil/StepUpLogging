@@ -263,6 +263,8 @@ When the logger is built, the library writes through its own output, whatever th
   `false`, or `RedactLogEventProperties` with no `RedactionRegexes`.
 - A `Warning` for each `Serilog:MinimumLevel:Override` that hides events the library would export. See
   [Where options are set](#where-options-are-set).
+- A `Warning` for each visible outbound header that is also a sensitive header, because it stays masked. See
+  [Outbound header values](#outbound-header-values).
 
 An invalid value stops the host at startup with an `OptionsValidationException` that names each failing key and
 the value it got, for example
@@ -458,15 +460,18 @@ To customise where summaries are written, provide a dedicated summary logger in 
 
 ### Sensitive Header Redaction
 
-Built-in redacted headers:
+Built-in redacted headers, in inbound request logs and in the header logs of `IHttpClientFactory` clients:
 - `Authorization`
 - `Cookie`
+- `Set-Cookie`
 - `X-API-Key`
 - `X-Auth-Token`
 - `X-Access-Token`
 - `Authorization-Token`
 - `Proxy-Authorization`
-- `WWW-Authenticate`
+- `Proxy-Authenticate`
+- `Authentication-Info`
+- `X-Amz-Security-Token`
 - `Sec-WebSocket-Key`
 
 Add custom sensitive headers via configuration:
@@ -495,6 +500,35 @@ builder.AddStepUpLogging(opts =>
     };
 });
 ```
+
+### Outbound header values
+
+Since .NET 9 an `IHttpClientFactory` client logs every header value in its header Trace events (EventId 102 and 103)
+as `*`. The library shows the values of the visible outbound headers on every client and keeps every other value `*`
+(ADR 0048). The built-in list is `User-Agent`, `Accept`, `Content-Type`, `Content-Length`, `traceparent`,
+`X-Request-Id`, `X-Correlation-Id`, `Request-Id`, `Date`, `Allow`, `Retry-After`, `RateLimit`, `RateLimit-Policy`,
+`X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`, `Server` and `Via`.
+
+```json
+{
+  "SerilogStepUp": {
+    "AdditionalVisibleOutboundHeaders": [ "x-ms-request-id", "WWW-Authenticate" ]
+  }
+}
+```
+
+- `VisibleOutboundHeaders` replaces the list, and `[]` masks every value, as before 10.2.0.
+  `AdditionalVisibleOutboundHeaders` adds to it. Names match ignoring case.
+- A client's own `RedactLoggedHeaders` replaces the library default for that client. Your own
+  `ConfigureHttpClientDefaults(b => b.RedactLoggedHeaders(...))` wins only when registered after `AddStepUpLogging`.
+- The sensitive headers above, and the client IP headers unless `ClientIpLogging` is `Full`, stay `*` on every client.
+- The audit client and the OTLP exporter clients log every value as `*`.
+- A visible value is logged as it is. `RedactionRegexes` apply to it only when `RedactLogEventProperties` is on.
+- The events are `Trace` events of `System.Net.Http.HttpClient`, floored at `Warning` by the
+  [framework defaults](#framework-category-defaults). They are exported only when a `CategoryFloors` entry or
+  Diagnostic mode lowers that floor and the level is at `Verbose`, for example a
+  `"System.Net.Http.HttpClient": "Verbose"` floor with `StepUpLevel` `Verbose`, or `Diagnostic` mode with
+  `DiagnosticLevel` `Verbose`.
 
 ## OpenTelemetry Activities & Instrumentation
 
@@ -1384,7 +1418,9 @@ Every option, with its type and effect, is also listed in [CONFIGURATION.md](CON
 | `RedactionRegexes` | `[]` | - | Regex patterns for redacting sensitive data. Always applied to request metadata and bodies; also applied to application log properties when `RedactLogEventProperties` is set — see [Security](#security) |
 | `RedactionExemptProperties` | `["Jti", "Sid"]` | `SerilogStepUp__RedactionExemptProperties__0` | Property names (ordinal, case-sensitive) whose values are never redacted: the `RedactLogEventProperties` sweep skips them and `Jti` and `Sid` on the request summary keep their value when listed. A configured list replaces the default; `[""]` exempts nothing. Request inputs are always redacted. See [Security](#security) |
 | `RedactLogEventProperties` | `false` | - | Opt-in: also sweep the string-valued and URI-like (`PathString`, `QueryString`, `HostString`, `Uri`) scalar properties of application log events with `RedactionRegexes`, not just request metadata. See [Security](#security) |
-| `AdditionalSensitiveHeaders` | `[]` | - | Custom header names to redact in request logging |
+| `AdditionalSensitiveHeaders` | `[]` | - | Custom header names to redact in request logging and in the header logs of `IHttpClientFactory` clients |
+| `VisibleOutboundHeaders` | built-in list (applied only when not configured) | `SerilogStepUp__VisibleOutboundHeaders__0` | Headers whose values the header logs of `IHttpClientFactory` clients show; every other value is `*`. A configured list replaces the built-in one, `[]` masks every value. Sensitive headers stay masked. Visible values skip `RedactionRegexes` unless `RedactLogEventProperties` is on, and export only when a `CategoryFloors` entry or Diagnostic mode lowers the `Warning` floor on `System.Net.Http.HttpClient`. See [Outbound header values](#outbound-header-values) |
+| `AdditionalVisibleOutboundHeaders` | `[]` | `SerilogStepUp__AdditionalVisibleOutboundHeaders__0` | Headers appended to the effective `VisibleOutboundHeaders`; the built-in list stays unless `VisibleOutboundHeaders` is configured |
 | `TrustForwardedHeaders` | `false` | - | When `true`, `ClientIp` is taken from the first `X-Forwarded-For` entry (v2 behavior). Only enable behind a proxy you control with `ForwardedHeadersMiddleware`. See [Security](#security). |
 | `ClientIpLogging` | `Off` | `SerilogStepUp__ClientIpLogging` | `Off`, `Prefix` or `Full`: how `ClientIp`, `ForwardedFor` and the IP headers are logged. See [IP Address Detection](#ip-address-detection) |
 | `ClientIpLoggingOnClientError` | `Full` | `SerilogStepUp__ClientIpLoggingOnClientError` | `Off`, `Prefix` or `Full`: the mode for a 4xx request when higher than `ClientIpLogging` |
