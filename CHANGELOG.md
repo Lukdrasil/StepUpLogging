@@ -20,6 +20,7 @@ Tags before 1.8.0 predate this file.
 Measurements: .NET 11, `--job short`, see docs/performance/results-net11-refresh.md, "After the 10.3.0 changes".
 
 ### Added
+- The first time the pipeline sees a foreign completion event, a request completion event that `UseStepUpRequestLogging()` did not write, the library writes one Warning naming `UseSerilogRequestLogging` and telling you to remove it. The event is exported or dropped as before. A foreign middleware that writes to a static `Log.Logger` the library does not own (`SetStaticLogger` false, the default, and no `RequestLoggingOptions.Logger`) is not seen.
 - The startup report writes a Warning for each `Serilog:WriteTo` or `Serilog:AuditTo` entry named `Console` while `EnableConsoleLogging` is `true`, and for each entry named `OpenTelemetry` while `EnableOtlpExporter` is `true`, naming the key and the library output it duplicates: every event it receives is written twice. An entry nested in the `Args:configure` list of another entry, such as a `Console` inside `Async`, is checked too, and the Warning names its full key, for example `Serilog:WriteTo:0:Args:configure:0`. Nothing else changes.
 
 ### Fixed

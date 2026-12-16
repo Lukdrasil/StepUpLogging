@@ -65,6 +65,10 @@ the app's unredacted `Authorization`, query string, headers or body and lose the
 Move what its `EnrichDiagnosticContext` added to `IDiagnosticContext.Set` calls in your endpoints or middleware, which
 the library's completion event carries.
 
+The library writes one Warning naming `UseSerilogRequestLogging` the first time such a foreign completion event reaches
+its pipeline. It cannot see one written to a static `Log.Logger` it does not own (`SetStaticLogger` false, the
+default), so search the code for `UseSerilogRequestLogging` too.
+
 ## Remove a bootstrap logger that writes to stdout
 
 A `Log.Logger = new LoggerConfiguration().WriteTo.Console().CreateBootstrapLogger()` kept from a plain Serilog setup
