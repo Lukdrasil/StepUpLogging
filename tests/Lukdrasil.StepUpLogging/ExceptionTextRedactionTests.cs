@@ -1,12 +1,15 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using Serilog.Core;
 using Serilog.Events;
+using Serilog.Parsing;
 using Xunit;
 
 namespace Lukdrasil.StepUpLogging.Tests;
@@ -129,5 +132,27 @@ public class ExceptionTextRedactionTests
         var events = await ExportedAsync(false, log => log.LogError(original, "Payment failed"));
 
         Assert.Same(original, Assert.Single(events).Exception);
+    }
+
+    private sealed class ListSink : ILogEventSink
+    {
+        public List<LogEvent> Events { get; } = [];
+
+        public void Emit(LogEvent logEvent) => Events.Add(logEvent);
+    }
+
+    [Fact]
+    public void PatternTimesOut_OriginalExceptionTextIsNotExported()
+    {
+        var secret = new string('a', 40) + "!";
+        var timingOut = new CompiledRedactionPatterns([new Regex("(a+)+$", RegexOptions.Compiled | RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(1))]);
+        var exported = new ListSink();
+        using var sink = new ExceptionTextRedactionSink(new Serilog.LoggerConfiguration().WriteTo.Sink(exported).CreateLogger(), timingOut);
+
+        sink.Emit(new LogEvent(DateTimeOffset.UtcNow, LogEventLevel.Error, new InvalidOperationException(secret), new MessageTemplateParser().Parse("Payment failed"), []));
+
+        var exception = Assert.Single(exported.Events).Exception!;
+        Assert.Equal(CompiledRedactionPatterns.RedactionError, exception.Message);
+        Assert.DoesNotContain(new string('a', 40), exception.ToString(), StringComparison.Ordinal);
     }
 }
