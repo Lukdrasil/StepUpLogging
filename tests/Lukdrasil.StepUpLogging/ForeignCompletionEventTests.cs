@@ -36,10 +36,22 @@ public class ForeignCompletionEventTests
         Assert.Contains(events, e => e.Properties.ContainsKey("Headers"));
     }
 
+    [Fact]
+    public async Task RootFilterDropsStepUpCompletionEvent_ForeignEventOnTheSameRequest_StillWarns()
+    {
+        var events = await RunAsync(legacy: true, excludeEventsWithHeaders: true, "/fail");
+
+        Assert.Single(events, IsForeignWarning);
+        Assert.DoesNotContain(events, e => e.Properties.ContainsKey("Headers"));
+    }
+
     private static bool IsForeignWarning(LogEvent e)
         => e.MessageTemplate.Text.Contains("UseSerilogRequestLogging", StringComparison.Ordinal);
 
-    private static async Task<LogEvent[]> RunAsync(bool legacy, params string[] paths)
+    private static Task<LogEvent[]> RunAsync(bool legacy, params string[] paths)
+        => RunAsync(legacy, excludeEventsWithHeaders: false, paths);
+
+    private static async Task<LogEvent[]> RunAsync(bool legacy, bool excludeEventsWithHeaders, params string[] paths)
     {
         var captureKey = Guid.NewGuid().ToString("N");
         try
@@ -55,6 +67,15 @@ public class ForeignCompletionEventTests
                 ["Serilog:WriteTo:0:Name"] = nameof(KeyedCaptureSink.StepUpCapture),
                 ["Serilog:WriteTo:0:Args:key"] = captureKey,
             });
+            if (excludeEventsWithHeaders)
+            {
+                builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Serilog:Filter:0:Name"] = nameof(KeyedCaptureSink.ExcludingWithProperty),
+                    ["Serilog:Filter:0:Args:name"] = "Headers",
+                });
+            }
+
             builder.AddStepUpLogging();
 
             await using (var app = builder.Build())

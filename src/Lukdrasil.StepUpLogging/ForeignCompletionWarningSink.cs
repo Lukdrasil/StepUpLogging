@@ -9,33 +9,28 @@ namespace Lukdrasil.StepUpLogging;
 /// from an app's own <c>UseSerilogRequestLogging</c>. The event itself is exported or dropped as any other.
 /// </summary>
 /// <remarks>
-/// Serilog.AspNetCore calls the middleware's enricher and then writes the event on the same thread, and the root
-/// sinks run synchronously in that write (ADR 0043 D3), so <see cref="NoteOwnCompletion"/> marks the next completion
-/// event on the thread as StepUp's.
+/// Serilog.AspNetCore calls the middleware's enricher and then writes the event in the same synchronous call, and the
+/// root sinks run synchronously in that write (ADR 0043 D3). <see cref="NoteOwnCompletion"/> sets an
+/// <see cref="AsyncLocal{T}"/> inside the async <c>Invoke</c> of StepUp's request logging middleware, so the mark holds
+/// for StepUp's own completion event and ends when that <c>Invoke</c> returns: a root filter that drops the event
+/// leaves no mark for another middleware's completion event, which is written outside that call.
 /// </remarks>
 internal sealed class ForeignCompletionWarningSink(Serilog.ILogger bypassLogger) : ILogEventSink, IDisposable
 {
     internal const string Template =
         "A request completion event was written outside UseStepUpRequestLogging, most likely by UseSerilogRequestLogging: it duplicates the StepUp request log without its redaction or gating. Remove UseSerilogRequestLogging. This warning is written once.";
 
-    [ThreadStatic]
-    private static bool _ownCompletionPending;
+    private static readonly AsyncLocal<bool> OwnCompletion = new();
 
     private int _warned;
     private bool _disposed;
 
-    /// <summary>Marks the next completion event written on this thread as StepUp's own.</summary>
-    internal static void NoteOwnCompletion() => _ownCompletionPending = true;
+    /// <summary>Marks the completion event written by the current invocation of StepUp's middleware as StepUp's own.</summary>
+    internal static void NoteOwnCompletion() => OwnCompletion.Value = true;
 
     public void Emit(LogEvent logEvent)
     {
-        if (_disposed || !CompletionReceipt.IsCompletion(logEvent)) return;
-
-        if (_ownCompletionPending)
-        {
-            _ownCompletionPending = false;
-            return;
-        }
+        if (_disposed || OwnCompletion.Value || !CompletionReceipt.IsCompletion(logEvent)) return;
 
         if (Interlocked.Exchange(ref _warned, 1) == 0)
         {

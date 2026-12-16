@@ -37,6 +37,10 @@ public static class KeyedCaptureSink
         });
     }
 
+    /// <summary>Drops at the root every event that carries the property <paramref name="name"/>.</summary>
+    public static LoggerConfiguration ExcludingWithProperty(this LoggerFilterConfiguration filterConfiguration, string name)
+        => filterConfiguration.ByExcluding(logEvent => logEvent.Properties.ContainsKey(name));
+
     public static int Count(string key, string token)
         => Captured.TryGetValue(key, out var events)
             ? events.Count(e => e.RenderMessage().Contains(token, StringComparison.Ordinal))
