@@ -261,7 +261,7 @@ internal sealed class StepUpRequestLogging(StepUpSettings settings, StepUpLoggin
         if (activity is not null)
         {
             activity.SetTag("http.method", context.Request.Method);
-            activity.SetTag("http.target", patterns.Redact(context.Request.Path.Value ?? string.Empty) + RequestQueryRedaction.Redact(context.Request.QueryString.Value ?? string.Empty, settings.SensitiveQueryParameters, patterns));
+            activity.SetTag("http.target", patterns.Redact(context.Request.Path.Value ?? string.Empty));
             activity.SetTag("http.scheme", context.Request.Scheme);
             activity.SetTag("http.host", context.Request.Host.Value);
         }

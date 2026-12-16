@@ -523,8 +523,8 @@ builder.AddStepUpLogging(opts =>
 ### Sensitive query parameters
 
 The values of these query parameters are masked as `[REDACTED]`, name kept, in every query the library logs for an
-inbound request (the completion event `QueryString`, the request summary, the `LogRequest` span `http.target` and the
-ASP.NET Core hosting events' `QueryString`), with or without `RedactionRegexes`:
+inbound request (the completion event `QueryString`, the request summary and the ASP.NET Core hosting events'
+`QueryString`), with or without `RedactionRegexes`:
 `password`, `passwd`, `pwd`, `secret`, `client_secret`, `token`, `access_token`, `refresh_token`, `id_token`, `api_key`, `apikey`, `code`, `sig`, `signature`, `X-Amz-Signature`, `X-Amz-Credential`, `X-Amz-Security-Token`. Names match decoded, ignoring case, and a repeated parameter is masked each time, so
 `?password=x&Token=y&q=ok` is logged as `?password=[REDACTED]&Token=[REDACTED]&q=ok`. `RedactionRegexes` still apply
 afterwards.

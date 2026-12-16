@@ -333,9 +333,8 @@ public sealed class StepUpLoggingOptions
 
     /// <summary>
     /// The query parameter names whose values are masked as <c>[REDACTED]</c>, name kept, in every query the library
-    /// writes for an inbound request: the request completion event <c>QueryString</c>, the request summary, the
-    /// <c>LogRequest</c> span <c>http.target</c> and the <c>QueryString</c> of <c>Microsoft.AspNetCore.Hosting.Diagnostics</c>
-    /// events. Matched on the decoded name, ignoring case; a parameter given more than once is masked each time. The
+    /// writes for an inbound request: the request completion event <c>QueryString</c>, the request summary and the
+    /// <c>QueryString</c> of <c>Microsoft.AspNetCore.Hosting.Diagnostics</c> events. Matched on the decoded name, ignoring case; a parameter given more than once is masked each time. The
     /// masking runs before <see cref="RedactionRegexes"/>, which still apply afterwards. <see langword="null"/> means not
     /// configured, and the built-in list (<c>password</c>, <c>passwd</c>, <c>pwd</c>, <c>secret</c>, <c>client_secret</c>,
     /// <c>token</c>, <c>access_token</c>, <c>refresh_token</c>, <c>id_token</c>, <c>api_key</c>, <c>apikey</c>,

@@ -103,11 +103,11 @@ that no pattern is broad enough to match ordinary exception text, such as type n
 ## Sensitive query parameters are masked, `code` included
 
 **What changed.** The values of sensitive query parameters are masked as `[REDACTED]`, name kept, in every query the
-library writes for an inbound request: the completion event `QueryString`, the request summary, the `LogRequest` span
-`http.target` and the `QueryString` of `Microsoft.AspNetCore.Hosting.Diagnostics` events. This happens with no
+library writes for an inbound request: the completion event `QueryString`, the request summary and the `QueryString`
+of `Microsoft.AspNetCore.Hosting.Diagnostics` events. This happens with no
 `RedactionRegexes` configured. Before 10.3.0, `?password=hunter2&token=abc` was exported unchanged. The built-in list is
 `password`, `passwd`, `pwd`, `secret`, `client_secret`, `token`, `access_token`, `refresh_token`, `id_token`, `api_key`, `apikey`, `code`, `sig`, `signature`, `X-Amz-Signature`, `X-Amz-Credential`, `X-Amz-Security-Token`. Names match decoded, ignoring case. `RedactionRegexes` still apply after the masking. The `LogRequest` span's
-`http.target` now carries the masked query after the path, where it carried only the path before.
+`http.target` carries the redacted path only, as before.
 
 `code` is on the list because OAuth authorization codes travel in it, so a `?code=` your app uses for something else,
 such as a discount code, is masked too.

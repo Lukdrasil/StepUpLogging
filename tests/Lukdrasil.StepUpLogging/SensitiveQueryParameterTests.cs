@@ -13,8 +13,9 @@ namespace Lukdrasil.StepUpLogging.Tests;
 
 /// <summary>
 /// The values of sensitive query parameters are masked, name kept, in every query the library writes for an inbound
-/// request, with or without <c>RedactionRegexes</c>: the completion event <c>QueryString</c>, the request summary, the
-/// <c>LogRequest</c> span <c>http.target</c> and the <c>QueryString</c> of <c>Microsoft.AspNetCore.Hosting.Diagnostics</c> events.
+/// request, with or without <c>RedactionRegexes</c>: the completion event <c>QueryString</c>, the request summary and
+/// the <c>QueryString</c> of <c>Microsoft.AspNetCore.Hosting.Diagnostics</c> events. The <c>LogRequest</c> span
+/// <c>http.target</c> carries the redacted path only.
 /// </summary>
 public class SensitiveQueryParameterTests
 {
@@ -112,11 +113,11 @@ public class SensitiveQueryParameterTests
     }
 
     [Fact]
-    public async Task LogRequestSpanHttpTarget_CarriesTheMaskedQuery_WithoutRedactionRegexes()
+    public async Task LogRequestSpanHttpTarget_CarriesThePathWithoutTheQuery()
     {
         var captured = await SendAsync("/sq/span?password=x&Token=y&q=ok");
 
-        Assert.Equal("/sq/span?password=[REDACTED]&Token=[REDACTED]&q=ok", captured.HttpTarget);
+        Assert.Equal("/sq/span", captured.HttpTarget);
     }
 
     [Fact]
@@ -137,7 +138,7 @@ public class SensitiveQueryParameterTests
 
         Assert.Equal(expected, Scalar(captured.Completion, LogProperties.QueryString));
         Assert.Equal(expected, Scalar(captured.Summary, LogProperties.QueryString));
-        Assert.Equal("/sq/regex" + expected, captured.HttpTarget);
+        Assert.Equal("/sq/regex", captured.HttpTarget);
         Assert.NotEmpty(captured.Hosting);
         Assert.All(captured.Hosting, e => Assert.Equal(expected, Scalar(e, LogProperties.QueryString)));
     }
