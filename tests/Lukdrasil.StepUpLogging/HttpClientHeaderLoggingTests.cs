@@ -20,6 +20,14 @@ public class HttpClientHeaderLoggingTests
         "X-RateLimit-Remaining", "X-RateLimit-Reset", "Server", "Via",
     ];
 
+    public static TheoryData<string> BuiltInSensitiveHeaders =>
+    [
+        "Authorization", "Cookie", "Set-Cookie", "X-API-Key", "X-Auth-Token", "X-Access-Token", "Authorization-Token",
+        "Proxy-Authorization", "Proxy-Authenticate", "Authentication-Info", "X-Amz-Security-Token", "Sec-WebSocket-Key",
+    ];
+
+    public static TheoryData<string> ClientIpHeaders => ["X-Forwarded-For", "Forwarded", "X-Real-IP", "X-Original-For"];
+
     public static TheoryData<string> LibraryClients => [.. OutboundRequestSummaryFilter.ExcludedClients];
 
     private static IHost Build(Action<HostApplicationBuilder>? before = null, Action<HostApplicationBuilder>? after = null)
@@ -106,6 +114,61 @@ public class HttpClientHeaderLoggingTests
         });
 
         Assert.False(Redacts(host, ClientName)("X-Custom"));
+    }
+
+    [Theory]
+    [MemberData(nameof(BuiltInSensitiveHeaders))]
+    public void ClientThatUnmasksEverything_BuiltInSensitiveHeader_IsRedacted(string header)
+    {
+        using var host = Build(after: b => b.Services.AddHttpClient(ClientName).RedactLoggedHeaders(_ => false));
+
+        Assert.True(Redacts(host, ClientName)(header));
+        Assert.False(Redacts(host, ClientName)("X-Custom"));
+    }
+
+    [Fact]
+    public void ClientThatUnmasksEverything_AdditionalSensitiveHeader_IsRedacted()
+    {
+        using var host = Build(
+            before: b => b.Configuration["SerilogStepUp:AdditionalSensitiveHeaders:0"] = "X-Vendor-Secret",
+            after: b => b.Services.AddHttpClient(ClientName).RedactLoggedHeaders(_ => false));
+
+        Assert.True(Redacts(host, ClientName)("x-vendor-secret"));
+    }
+
+    [Theory]
+    [MemberData(nameof(ClientIpHeaders))]
+    public void ClientThatUnmasksEverything_ClientIpHeaderUnderPrefix_IsRedacted(string header)
+    {
+        using var host = Build(
+            before: b => b.Configuration["SerilogStepUp:ClientIpLogging"] = "Prefix",
+            after: b => b.Services.AddHttpClient(ClientName).RedactLoggedHeaders(_ => false));
+
+        Assert.True(Redacts(host, ClientName)(header));
+    }
+
+    [Theory]
+    [MemberData(nameof(ClientIpHeaders))]
+    public void ClientThatUnmasksEverything_ClientIpHeaderUnderFull_IsNotRedacted(string header)
+    {
+        using var host = Build(
+            before: b => b.Configuration["SerilogStepUp:ClientIpLogging"] = "Full",
+            after: b => b.Services.AddHttpClient(ClientName).RedactLoggedHeaders(_ => false));
+
+        Assert.False(Redacts(host, ClientName)(header));
+    }
+
+    [Fact]
+    public void WwwAuthenticate_IsNotSensitive_ShownByClientThatUnmasksEverythingAndMaskedByLibraryDefault()
+    {
+        using var host = Build(after: b =>
+        {
+            b.Services.AddHttpClient(ClientName).RedactLoggedHeaders(_ => false);
+            b.Services.AddHttpClient("plain");
+        });
+
+        Assert.False(Redacts(host, ClientName)("WWW-Authenticate"));
+        Assert.True(Redacts(host, "plain")("WWW-Authenticate"));
     }
 
     [Theory]

@@ -12,8 +12,8 @@ internal sealed class StepUpSettings
 {
     private static readonly string[] BuiltInSensitiveHeaders =
     [
-        "Authorization", "Cookie", "X-API-Key", "X-Auth-Token", "X-Access-Token",
-        "Authorization-Token", "Proxy-Authorization", "WWW-Authenticate", "Sec-WebSocket-Key"
+        "Authorization", "Cookie", "Set-Cookie", "X-API-Key", "X-Auth-Token", "X-Access-Token", "Authorization-Token",
+        "Proxy-Authorization", "Proxy-Authenticate", "Authentication-Info", "X-Amz-Security-Token", "Sec-WebSocket-Key"
     ];
 
     // Redacted in the logged headers unless the client IP mode of the request is Full (ADR 0042 D5, ADR 0044).
@@ -113,6 +113,12 @@ internal sealed class StepUpSettings
 
     /// <summary>The outbound headers whose values the header logs of factory clients show (ADR 0048 D1), compared ignoring case.</summary>
     internal IReadOnlySet<string> VisibleOutboundHeaders { get; }
+
+    /// <summary>
+    /// The headers no factory client shows (ADR 0048 D3): the built-in sensitive headers, the client IP headers unless
+    /// <c>ClientIpLogging</c> is <see cref="ClientIpMode.Full"/>, plus <see cref="StepUpLoggingOptions.AdditionalSensitiveHeaders"/>.
+    /// </summary>
+    internal IReadOnlySet<string> OutboundSensitiveHeaders => _sensitiveHeaders;
 
     /// <summary>
     /// The client IP mode of the logs for a request answered with <paramref name="status"/>: on a client error
