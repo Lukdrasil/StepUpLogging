@@ -16,6 +16,7 @@ Tags before 1.8.0 predate this file.
 - With `CaptureScopesOnException` on (the default), a thrown exception records only its execution context, once per context, and reads the `LogContext` from it when an event logs the exception. The throw-site properties on the event are unchanged. The cost per throw falls from 274 B to 136 B, and over 10 async frames from 1907 B to 384 B.
 - The request middleware collects no fields for a completion event below `Warning` that no sink can use, such as a request to an excluded path. A `/health` request with 32 headers costs 437 ns and 1.25 KB instead of 4,936 ns and 9.65 KB. Failed requests and exported events keep every field.
 - The request middleware, the request summary and the outbound summary allocate less: a request with the summary on 520 B less, an outbound call with the summary on 180 B less. The log output is unchanged.
+- **Behaviour change: `RedactLogEventProperties` redacts nested values.** With the flag on, `RedactionRegexes` also apply to the strings inside a destructured object (`{@user}`), a sequence, a dictionary value and the structured `ExceptionDetail`, which passed unredacted before. Only the branch that holds a match is rebuilt; a value with no match keeps its instance, type and structure, and dictionary keys are not redacted. With the flag off nothing changes. See MIGRATION.md and ADR 0022.
 
 Measurements: .NET 11, `--job short`, see docs/performance/results-net11-refresh.md, "After the 10.3.0 changes".
 

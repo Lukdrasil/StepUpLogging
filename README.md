@@ -1436,7 +1436,7 @@ Every option, with its type and effect, is also listed in [CONFIGURATION.md](CON
 | `AdditionalExcludePaths` | `[]` | `SerilogStepUp__AdditionalExcludePaths__0` | Paths appended to the effective `ExcludePaths`, same matching; the defaults stay unless `ExcludePaths` is configured |
 | `RedactionRegexes` | `[]` | - | Regex patterns for redacting sensitive data. Always applied to request metadata and bodies; also applied to application log properties when `RedactLogEventProperties` is set — see [Security](#security) |
 | `RedactionExemptProperties` | `["Jti", "Sid"]` | `SerilogStepUp__RedactionExemptProperties__0` | Property names (ordinal, case-sensitive) whose values are never redacted: the `RedactLogEventProperties` sweep skips them and `Jti` and `Sid` on the request summary keep their value when listed. A configured list replaces the default; `[""]` exempts nothing. Request inputs are always redacted. See [Security](#security) |
-| `RedactLogEventProperties` | `false` | - | Opt-in: also sweep the string-valued and URI-like (`PathString`, `QueryString`, `HostString`, `Uri`) scalar properties of application log events with `RedactionRegexes`, not just request metadata. See [Security](#security) |
+| `RedactLogEventProperties` | `false` | - | Opt-in: also sweep the string-valued and URI-like (`PathString`, `QueryString`, `HostString`, `Uri`) values of application log event properties with `RedactionRegexes`, nested ones in structures, sequences and dictionaries included, not just request metadata. See [Security](#security) |
 | `AdditionalSensitiveHeaders` | `[]` | - | Custom sensitive header names, masked in request logging and in the header logs of `IHttpClientFactory` clients |
 | `VisibleOutboundHeaders` | built-in list (applied only when not configured) | `SerilogStepUp__VisibleOutboundHeaders__0` | Headers whose values the header logs of `IHttpClientFactory` clients show; every other value is `*`. A configured list replaces the built-in one, `[]` masks every value. Sensitive headers stay masked. Visible values skip `RedactionRegexes` unless `RedactLogEventProperties` is on, and export only at `Verbose`: a `"System.Net.Http.HttpClient": "Verbose"` `CategoryFloors` entry with `StepUpLevel` `Verbose`, or `Diagnostic` mode with `DiagnosticLevel` `Verbose`. See [Outbound header values](#outbound-header-values) |
 | `AdditionalVisibleOutboundHeaders` | not set | `SerilogStepUp__AdditionalVisibleOutboundHeaders__0` | Headers appended to the effective `VisibleOutboundHeaders`; the built-in list stays unless `VisibleOutboundHeaders` is configured |
@@ -1733,16 +1733,17 @@ hosting log scope attaches to every event logged during a request, and the `Path
 passed as a message-template argument (`logger.LogInformation("token={T}", secret)`) is left
 alone.
 
-Set `RedactLogEventProperties: true` to also sweep the string-valued scalar properties of
+Set `RedactLogEventProperties: true` to also sweep the string-valued properties of
 application log events with the same `RedactionRegexes`, so the example above **is** redacted
-once the flag is on. URI-like values (`PathString`, `QueryString`, `HostString`, `Uri`) are swept
+once the flag is on. Values nested in a destructured object (`{@user}`), a sequence, a dictionary
+or the structured `ExceptionDetail` are swept too; a value with no match keeps its type and
+structure, and dictionary keys are never redacted. URI-like values (`PathString`, `QueryString`, `HostString`, `Uri`) are swept
 too: each is matched on its `ToString()` form, for `Uri` the decoded form the exporter renders,
 and exported as the redacted string when a pattern matched. Other non-string scalars (numbers,
 GUIDs, dates) are left as they are. The sweep reaches properties and nothing else. It does not touch
-message-template text or exception messages: an interpolated `logger.LogInformation($"token={t}")`
+message-template text or the exception itself (its message and stack trace): an interpolated `logger.LogInformation($"token={t}")`
 bakes the value into the template and produces no property, so it is logged verbatim whatever the
-flag says. It does not recurse into structures (`{@user}`), sequences or dictionaries. It skips
-the twelve properties the library stamps itself (`TraceId`, `SourceContext`,
+flag says. It skips the twelve top-level properties the library stamps itself (`TraceId`, `SourceContext`,
 `ServiceInstanceId` and nine more — the `RedactLogEventProperties` XML doc lists them and the
 reason for each). And it never sees the four events the library writes straight to the bypass
 logger — the request summary, the startup level-ordering warning, and the step-up and step-down
@@ -1776,7 +1777,7 @@ filtered out by a `Serilog:MinimumLevel:Override` are dropped before enrichment 
 either.) The gate is off when you set the `configure` hook, because a sink it adds
 on the Verbose root receives every event; the sweep then runs on every event that reaches the root.
 Per swept event the work is one regex replace per configured pattern per non-excluded string-valued
-scalar property, each scaling with the length of the value; when every pattern is linear-time and they
+value, nested ones included, each scaling with the length of the value; when every pattern is linear-time and they
 share their options, one scan for the whole list replaces those replaces on a value that matches none of
 them. No figure is published here: a measurement taken against this README's sample patterns would not
 transfer to yours. The lever is the pattern list — keep `RedactionRegexes` short and each pattern

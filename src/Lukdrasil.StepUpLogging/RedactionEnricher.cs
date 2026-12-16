@@ -6,15 +6,16 @@ using Serilog.Events;
 namespace Lukdrasil.StepUpLogging;
 
 /// <summary>
-/// Applies <see cref="CompiledRedactionPatterns.Redact(string)"/> to the scalar properties of a log
-/// event other than <see cref="ExcludedProperties"/> and the <see cref="CompiledRedactionPatterns.ExemptProperties"/> whose value is a <see cref="string"/> or a
-/// URI-like value (<see cref="PathString"/>, <see cref="QueryString"/>, <see cref="HostString"/>,
-/// <see cref="Uri"/>), so a secret a consumer logs through an application log, not just through
-/// the HTTP request pipeline, is masked before export (ADR 0022 D1). A URI-like value is redacted
-/// through its <c>ToString()</c> form (for <see cref="Uri"/> the decoded form the exporter renders)
-/// and replaced by the redacted string only when a pattern matched; otherwise it keeps its type.
-/// Other non-string scalars and structured, sequence and dictionary values are left untouched;
-/// recursing into them is out of scope.
+/// Applies <see cref="CompiledRedactionPatterns.Redact(string)"/> to the properties of a log event other than
+/// <see cref="ExcludedProperties"/> and the <see cref="CompiledRedactionPatterns.ExemptProperties"/>, so a secret a
+/// consumer logs through an application log, not just through the HTTP request pipeline, is masked before export
+/// (ADR 0022 D1). A scalar is redacted when its value is a <see cref="string"/> or a URI-like value
+/// (<see cref="PathString"/>, <see cref="QueryString"/>, <see cref="HostString"/>, <see cref="Uri"/>); a URI-like value
+/// is redacted through its <c>ToString()</c> form (for <see cref="Uri"/> the decoded form the exporter renders) and
+/// replaced by the redacted string only when a pattern matched; otherwise it keeps its type. Structure properties,
+/// sequence elements and dictionary values are redacted the same way, recursively (ADR 0022 D1 amendment), so a
+/// destructured object, a list, a dictionary or the structured <c>ExceptionDetail</c> is covered; only the branches
+/// that changed are rebuilt, and dictionary keys and other non-string scalars are left as they are.
 /// </summary>
 internal sealed class RedactionEnricher(CompiledRedactionPatterns patterns) : ILogEventEnricher
 {
@@ -47,22 +48,78 @@ internal sealed class RedactionEnricher(CompiledRedactionPatterns patterns) : IL
         List<LogEventProperty>? replacements = null;
         foreach (var property in logEvent.Properties)
         {
-            var redacted = RedactedValue(property);
+            if (_skipped.Contains(property.Key)) continue;
+            var redacted = Redacted(property.Value);
             if (redacted is null) continue;
-            (replacements ??= []).Add(propertyFactory.CreateProperty(property.Key, redacted));
+            (replacements ??= []).Add(new LogEventProperty(property.Key, redacted));
         }
 
         replacements?.ForEach(logEvent.AddOrUpdateProperty);
     }
 
-    /// <summary>The redacted text of the property, or <see langword="null"/> when it is excluded, not redactable or unchanged.</summary>
-    private string? RedactedValue(KeyValuePair<string, LogEventPropertyValue> property)
+    /// <summary>The redacted value, or <see langword="null"/> when it is not redactable or nothing in it changed.</summary>
+    private LogEventPropertyValue? Redacted(LogEventPropertyValue value) => value switch
     {
-        if (_skipped.Contains(property.Key)) return null;
-        if (property.Value is not ScalarValue { Value: string or PathString or QueryString or HostString or Uri } scalar) return null;
+        ScalarValue { Value: string or PathString or QueryString or HostString or Uri } scalar => RedactedScalar(scalar),
+        StructureValue structure => RedactedStructure(structure),
+        SequenceValue sequence => RedactedSequence(sequence),
+        DictionaryValue dictionary => RedactedDictionary(dictionary),
+        _ => null,
+    };
 
-        var original = scalar.Value.ToString()!;
+    private ScalarValue? RedactedScalar(ScalarValue scalar)
+    {
+        var original = scalar.Value!.ToString()!;
         var redacted = patterns.Redact(original);
-        return string.Equals(redacted, original, StringComparison.Ordinal) ? null : redacted;
+        return string.Equals(redacted, original, StringComparison.Ordinal) ? null : new ScalarValue(redacted);
+    }
+
+    private StructureValue? RedactedStructure(StructureValue structure)
+    {
+        var properties = structure.Properties;
+        LogEventProperty[]? rebuilt = null;
+        for (var i = 0; i < properties.Count; i++)
+        {
+            var redacted = Redacted(properties[i].Value);
+            if (redacted is null) continue;
+            rebuilt ??= [.. properties];
+            rebuilt[i] = new LogEventProperty(properties[i].Name, redacted);
+        }
+
+        return rebuilt is null ? null : new StructureValue(rebuilt, structure.TypeTag);
+    }
+
+    private SequenceValue? RedactedSequence(SequenceValue sequence)
+    {
+        var elements = sequence.Elements;
+        LogEventPropertyValue[]? rebuilt = null;
+        for (var i = 0; i < elements.Count; i++)
+        {
+            var redacted = Redacted(elements[i]);
+            if (redacted is null) continue;
+            rebuilt ??= [.. elements];
+            rebuilt[i] = redacted;
+        }
+
+        return rebuilt is null ? null : new SequenceValue(rebuilt);
+    }
+
+    private DictionaryValue? RedactedDictionary(DictionaryValue dictionary)
+    {
+        List<KeyValuePair<ScalarValue, LogEventPropertyValue>>? rebuilt = null;
+        var index = 0;
+        foreach (var entry in dictionary.Elements)
+        {
+            var redacted = Redacted(entry.Value);
+            if (redacted is not null)
+            {
+                rebuilt ??= [.. dictionary.Elements];
+                rebuilt[index] = new(entry.Key, redacted);
+            }
+
+            index++;
+        }
+
+        return rebuilt is null ? null : new DictionaryValue(rebuilt);
     }
 }
