@@ -172,3 +172,29 @@ is the same rows at the C4 commit, both with `--job short` on .NET 11.
 | Stepped True, 32 headers, summary off | pending | pending |
 
 The `ExcludedPath = False` rows must not change.
+
+## C5: request and summary allocation cuts
+
+Five mechanical cuts, one commit each, so a cut that shows no byte reduction can be reverted alone:
+
+| Cut | Commit | Rows it shows in |
+|---|---|---|
+| `ExcludedPaths.Contains` loops over the prefixes, with no closure and no `prefix + "/"` string | `cc1e264` | every `RequestLoggingBenchmarks` row (called per request by the completion level, and by the summary when on) |
+| `ClientKind.Classify` uses loops instead of LINQ | `ae04ff4` | `RequestSummaryBenchmarks` `AllFields = True`; `RequestLoggingBenchmarks` summary on |
+| `OutboundRequestSummaryHandler` calls its inner handler without a closure | without a closure | `4aede24` | `OutboundCallBenchmarks` `StepUpOutboundSummary` |
+| The summary and body buffering middleware use the `RequestDelegate` overload of `Use` | overload of `Use` | `303f22f` | `RequestLoggingBenchmarks` summary on |
+| `Enrich` no longer sets `RequestPath`, which the message template property overwrites; the redacted path is still computed for route values | for route values | `29dec23` | `RequestLoggingBenchmarks` `Stepped = True` |
+
+**Pending central run.** Before is the rows at `55404ba` (ticket 03 merged), after is the same rows at the C5 commits,
+both with `--job short` on .NET 11. A cut whose rows show no fewer bytes is reverted.
+
+| Row | Before | After |
+|---|---|---|
+| `RequestLoggingBenchmarks`, Stepped False, 32 headers, summary off, normal path | pending | pending |
+| `RequestLoggingBenchmarks`, Stepped False, 32 headers, summary on, normal path | pending | pending |
+| `RequestLoggingBenchmarks`, Stepped True, 32 headers, summary off, normal path | pending | pending |
+| `RequestLoggingBenchmarks`, Stepped True, 32 headers, summary on, normal path | pending | pending |
+| `RequestLoggingBenchmarks`, Stepped False, 32 headers, summary off, excluded path | pending | pending |
+| `RequestSummaryBenchmarks`, `AllFields = False` | pending | pending |
+| `RequestSummaryBenchmarks`, `AllFields = True` | pending | pending |
+| `OutboundCallBenchmarks`, `StepUpOutboundSummary`, 0 / 8 extra headers | pending | pending |
