@@ -284,7 +284,11 @@ the value it got, for example
 
 `UseStepUpRequestLogging()` runs on request logging options of its own, so `Configure<RequestLoggingOptions>` does
 not change it. Do not also call Serilog's `UseSerilogRequestLogging()`: it writes a second completion event per
-request, with none of the redaction below.
+request, with none of the redaction below. The first time the library sees such a foreign completion event, it writes
+one Warning that names `UseSerilogRequestLogging` and says to remove it. The event itself is exported or dropped as
+before. The library sees the event only when the other middleware writes through the StepUp logger: with
+`SetStaticLogger` false (the default) and no `RequestLoggingOptions.Logger`, Serilog.AspNetCore writes to the static
+`Log.Logger`, which is not the library's, and no Warning is written.
 
 The `UseStepUpRequestLogging()` middleware enriches each request with detailed context:
 
