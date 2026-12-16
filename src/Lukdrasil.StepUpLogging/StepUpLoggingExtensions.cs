@@ -181,6 +181,8 @@ public static class StepUpLoggingExtensions
         builder.Services.TryAddEnumerable(
             ServiceDescriptor.Singleton<IValidateOptions<StepUpLoggingOptions>>(new StepUpLoggingOptionsValidator(configSectionName)));
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IHttpMessageHandlerBuilderFilter, OutboundRequestSummaryFilter>());
+        builder.Services.ConfigureHttpClientDefaults(client =>
+            client.Services.AddSingleton<IConfigureOptions<HttpClientFactoryOptions>, HttpClientHeaderLogging>());
 
         builder.Services.ConfigureOpenTelemetryMeterProvider(metrics =>
             metrics.AddStepUpLoggingMeters());

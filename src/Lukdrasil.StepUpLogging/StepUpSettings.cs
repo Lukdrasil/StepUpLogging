@@ -19,6 +19,14 @@ internal sealed class StepUpSettings
     // Redacted in the logged headers unless the client IP mode of the request is Full (ADR 0042 D5, ADR 0044).
     private static readonly string[] ClientIpHeaders = ["X-Forwarded-For", "Forwarded", "X-Real-IP", "X-Original-For"];
 
+    // The outbound headers whose values factory clients log (ADR 0048 D1).
+    private static readonly string[] BuiltInVisibleOutboundHeaders =
+    [
+        "User-Agent", "Accept", "Content-Type", "Content-Length", "traceparent", "X-Request-Id", "X-Correlation-Id",
+        "Request-Id", "Date", "Allow", "Retry-After", "RateLimit", "RateLimit-Policy", "X-RateLimit-Limit",
+        "X-RateLimit-Remaining", "X-RateLimit-Reset", "Server", "Via"
+    ];
+
     private readonly ClientIpMode _clientIpLogging;
     private readonly ClientIpMode _clientErrorIpLogging;
     private readonly IReadOnlySet<string> _sensitiveHeaders;
@@ -43,6 +51,7 @@ internal sealed class StepUpSettings
         _clientErrorIpLogging = (ClientIpMode)Math.Max((int)options.ClientIpLogging, (int)options.ClientIpLoggingOnClientError);
         _sensitiveHeaders = SensitiveHeadersUnder(_clientIpLogging, options.AdditionalSensitiveHeaders);
         _clientErrorSensitiveHeaders = SensitiveHeadersUnder(_clientErrorIpLogging, options.AdditionalSensitiveHeaders);
+        VisibleOutboundHeaders = new HashSet<string>(BuiltInVisibleOutboundHeaders, StringComparer.OrdinalIgnoreCase);
         ActivityInstrumentation = options.EnableActivityInstrumentation;
         TrustForwardedHeaders = options.TrustForwardedHeaders;
         ClientIpAudit = options.ClientIpAudit;
@@ -101,6 +110,9 @@ internal sealed class StepUpSettings
     /// is <see cref="ClientIpMode.Full"/>, plus <see cref="StepUpLoggingOptions.AdditionalSensitiveHeaders"/>.
     /// </summary>
     internal IReadOnlySet<string> SensitiveHeadersFor(int status) => IsClientError(status) ? _clientErrorSensitiveHeaders : _sensitiveHeaders;
+
+    /// <summary>The outbound headers whose values the header logs of factory clients show (ADR 0048 D1), compared ignoring case.</summary>
+    internal IReadOnlySet<string> VisibleOutboundHeaders { get; }
 
     /// <summary>
     /// The client IP mode of the logs for a request answered with <paramref name="status"/>: on a client error

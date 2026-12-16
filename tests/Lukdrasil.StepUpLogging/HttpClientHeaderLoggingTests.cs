@@ -1,0 +1,172 @@
+using System.Net;
+using System.Net.Http.Headers;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Http;
+using Microsoft.Extensions.Options;
+using Serilog.Events;
+
+namespace Lukdrasil.StepUpLogging.Tests;
+
+public class HttpClientHeaderLoggingTests
+{
+    private const string ClientName = "billing";
+
+    public static TheoryData<string> BuiltInVisibleHeaders =>
+    [
+        "User-Agent", "Accept", "Content-Type", "Content-Length", "traceparent", "X-Request-Id", "X-Correlation-Id",
+        "Request-Id", "Date", "Allow", "Retry-After", "RateLimit", "RateLimit-Policy", "X-RateLimit-Limit",
+        "X-RateLimit-Remaining", "X-RateLimit-Reset", "Server", "Via",
+    ];
+
+    public static TheoryData<string> LibraryClients => [.. OutboundRequestSummaryFilter.ExcludedClients];
+
+    private static IHost Build(Action<HostApplicationBuilder>? before = null, Action<HostApplicationBuilder>? after = null)
+    {
+        var builder = Host.CreateApplicationBuilder();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["SerilogStepUp:EnableOtlpExporter"] = "false",
+            ["SerilogStepUp:EnablePreErrorBuffering"] = "false",
+        });
+        before?.Invoke(builder);
+        builder.AddStepUpLogging();
+        after?.Invoke(builder);
+        return builder.Build();
+    }
+
+    private static Func<string, bool> Redacts(IHost host, string clientName)
+        => host.Services.GetRequiredService<IOptionsMonitor<HttpClientFactoryOptions>>().Get(clientName).ShouldRedactHeaderValue;
+
+    [Theory]
+    [MemberData(nameof(BuiltInVisibleHeaders))]
+    public void PlainClient_BuiltInVisibleHeader_IsNotRedacted(string header)
+    {
+        using var host = Build(after: b => b.Services.AddHttpClient(ClientName));
+
+        Assert.False(Redacts(host, ClientName)(header));
+    }
+
+    [Fact]
+    public void PlainClient_UnlistedHeader_IsRedacted()
+    {
+        using var host = Build(after: b => b.Services.AddHttpClient(ClientName));
+
+        Assert.True(Redacts(host, ClientName)("X-Custom"));
+    }
+
+    [Theory]
+    [InlineData("user-agent")]
+    [InlineData("USER-AGENT")]
+    [InlineData("TraceParent")]
+    public void PlainClient_HeaderNames_MatchIgnoringCase(string header)
+    {
+        using var host = Build(after: b => b.Services.AddHttpClient(ClientName));
+
+        Assert.False(Redacts(host, ClientName)(header));
+    }
+
+    [Fact]
+    public void ClientWithOwnRedactLoggedHeaders_RegisteredBeforeAddStepUpLogging_KeepsItsOwnPredicate()
+    {
+        using var host = Build(before: b => b.Services.AddHttpClient(ClientName).RedactLoggedHeaders(h => h == "User-Agent"));
+
+        Assert.True(Redacts(host, ClientName)("User-Agent"));
+        Assert.False(Redacts(host, ClientName)("X-Custom"));
+    }
+
+    [Fact]
+    public void ClientWithOwnRedactLoggedHeaders_RegisteredAfterAddStepUpLogging_KeepsItsOwnPredicate()
+    {
+        using var host = Build(after: b => b.Services.AddHttpClient(ClientName).RedactLoggedHeaders(h => h == "User-Agent"));
+
+        Assert.True(Redacts(host, ClientName)("User-Agent"));
+        Assert.False(Redacts(host, ClientName)("X-Custom"));
+    }
+
+    [Fact]
+    public void ConsumerClientDefaults_RegisteredBeforeAddStepUpLogging_LibraryDefaultWins()
+    {
+        using var host = Build(
+            before: b => b.Services.ConfigureHttpClientDefaults(c => c.RedactLoggedHeaders(_ => false)),
+            after: b => b.Services.AddHttpClient(ClientName));
+
+        Assert.True(Redacts(host, ClientName)("X-Custom"));
+        Assert.False(Redacts(host, ClientName)("User-Agent"));
+    }
+
+    [Fact]
+    public void ConsumerClientDefaults_RegisteredAfterAddStepUpLogging_ConsumerDefaultWins()
+    {
+        using var host = Build(after: b =>
+        {
+            b.Services.ConfigureHttpClientDefaults(c => c.RedactLoggedHeaders(_ => false));
+            b.Services.AddHttpClient(ClientName);
+        });
+
+        Assert.False(Redacts(host, ClientName)("X-Custom"));
+    }
+
+    [Theory]
+    [MemberData(nameof(LibraryClients))]
+    public void LibraryAndOtlpClients_MaskEveryHeader(string excludedClient)
+    {
+        using var host = Build(after: b => b.Services.AddHttpClient(excludedClient));
+
+        Assert.True(Redacts(host, excludedClient)("User-Agent"));
+        Assert.True(Redacts(host, excludedClient)("X-Custom"));
+    }
+
+    [Fact]
+    public async Task PlainClient_HttpClientFloorLowered_RequestHeaderEventShowsVisibleValueAndMasksAuthorization()
+    {
+        var captureKey = Guid.NewGuid().ToString("N");
+        try
+        {
+            var builder = Host.CreateApplicationBuilder();
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["SerilogStepUp:EnableOtlpExporter"] = "false",
+                ["SerilogStepUp:EnablePreErrorBuffering"] = "false",
+                ["SerilogStepUp:Mode"] = "AlwaysOn",
+                ["SerilogStepUp:StepUpLevel"] = "Verbose",
+                ["SerilogStepUp:CategoryFloors:System.Net.Http.HttpClient"] = "Verbose",
+                ["Serilog:Using:0"] = typeof(KeyedCaptureSink).Assembly.GetName().Name,
+                ["Serilog:WriteTo:0:Name"] = nameof(KeyedCaptureSink.StepUpCapture),
+                ["Serilog:WriteTo:0:Args:key"] = captureKey,
+            });
+            builder.AddStepUpLogging();
+            builder.Services.AddHttpClient(ClientName).ConfigurePrimaryHttpMessageHandler(() => new StubHandler());
+            using (var host = builder.Build())
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, "http://billing.test/a");
+                request.Headers.UserAgent.ParseAdd("billing-client/1.0");
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "secret-token");
+                using var client = host.Services.GetRequiredService<IHttpClientFactory>().CreateClient(ClientName);
+                using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+            }
+
+            var headers = Assert.Single(KeyedCaptureSink.Events(captureKey), e =>
+                e.Properties.TryGetValue("EventId", out var id) && id is StructureValue s
+                && s.Properties.Any(p => p.Name == "Id" && p.Value is ScalarValue { Value: 102 })
+                && e.Properties["SourceContext"].ToString().EndsWith(".ClientHandler\"", StringComparison.Ordinal));
+            var rendered = headers.RenderMessage();
+            Assert.Contains("User-Agent: billing-client/1.0", rendered, StringComparison.Ordinal);
+            Assert.Contains("Authorization: *", rendered, StringComparison.Ordinal);
+            Assert.DoesNotContain("secret-token", rendered, StringComparison.Ordinal);
+            Assert.Equal("billing-client/1.0", ((ScalarValue)headers.Properties["User-Agent"]).Value);
+            Assert.Equal("*", ((ScalarValue)headers.Properties["Authorization"]).Value);
+        }
+        finally
+        {
+            KeyedCaptureSink.Forget(captureKey);
+        }
+    }
+
+    private sealed class StubHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+    }
+}
