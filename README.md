@@ -360,7 +360,7 @@ Use it only behind a proxy you fully control. By default `ClientIp` is `HttpCont
 
 ### Redaction: always-on for request data, opt-in for application logs
 
-`RedactionRegexes` always covers the request path (summary `Path`, the "HTTP ..." event's `RequestPath`, the `LogRequest` span's `http.target`), query strings, route values, headers and bodies. Also path properties of every exported event, summary and buffer flush included: the `RequestPath` the ASP.NET Core hosting scope adds during a request, and the `Path` of `Microsoft.AspNetCore.Hosting.Diagnostics` events. `ExcludePaths` matches the raw path. Message text is **not** scanned: the secret in `logger.LogInformation("token={T}", secret)` stays.
+`RedactionRegexes` always covers the request path (summary `Path`, the "HTTP ..." event's `RequestPath`, the `LogRequest` span's `http.target`), query strings, route values, headers and bodies. Also path properties of every exported event, summary and buffer flush included: the `RequestPath` the ASP.NET Core hosting scope adds during a request, and the `Path` of `Microsoft.AspNetCore.Hosting.Diagnostics` events. Outbound: the `Uri` of `System.Net.Http.HttpClient.*` events (.NET masks its query as `?*`), the outbound summary `Path`, and header values (sensitive and unlisted ones masked as `*`). `ExcludePaths` matches the raw path. Message text is **not** scanned: the secret in `logger.LogInformation("token={T}", secret)` stays.
 
 `RedactLogEventProperties: true` also sweeps string properties of app events, so that secret **is** redacted.
 - Nested too: `{@user}` objects, sequences, dictionaries, structured `ExceptionDetail`. No match: type and structure kept. Dictionary keys are never redacted.

@@ -107,6 +107,34 @@ public class PathPropertyRedactionEnricherTests
     }
 
     [Theory]
+    [InlineData("System.Net.Http.HttpClient.billing.LogicalHandler")]
+    [InlineData("System.Net.Http.HttpClient.billing.ClientHandler")]
+    public void HttpClientUri_IsRedacted(string sourceContext)
+    {
+        var evt = Enrich(Patterns(ActionLinksPattern), ("SourceContext", sourceContext), ("Uri", "https://billing.test" + ActionLinksPath + "?*"));
+
+        Assert.Equal("https://billing.test" + RedactedActionLinksPath + "?*", Value(evt, "Uri"));
+    }
+
+    [Fact]
+    public void HttpClientUri_UriValue_IsRedacted()
+    {
+        var evt = Enrich(Patterns(ActionLinksPattern), ("SourceContext", "System.Net.Http.HttpClient.billing.ClientHandler"), ("Uri", new Uri("https://billing.test" + ActionLinksPath)));
+
+        Assert.Equal("https://billing.test" + RedactedActionLinksPath, Value(evt, "Uri")?.ToString());
+    }
+
+    [Theory]
+    [InlineData("MyApp.Http")]
+    [InlineData("System.Net.Http.HttpClientFactory")]
+    public void Uri_IsKept_OnOtherSourceContext(string sourceContext)
+    {
+        var evt = Enrich(Patterns(ActionLinksPattern), ("SourceContext", sourceContext), ("Uri", "https://billing.test" + ActionLinksPath));
+
+        Assert.Equal("https://billing.test" + ActionLinksPath, Value(evt, "Uri"));
+    }
+
+    [Theory]
     [InlineData("MyApp.Handler")]
     [InlineData("Microsoft.AspNetCore.Hosting")]
     [InlineData("Microsoft.AspNetCore.Hosting.Diagnostics.Other")]

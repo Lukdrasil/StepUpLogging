@@ -282,6 +282,43 @@ public class HttpClientHeaderLoggingTests
     }
 
     [Fact]
+    public async Task PlainClient_HttpClientFloorLowered_RedactionRegexesApplyToTheLoggedUri()
+    {
+        var captureKey = Guid.NewGuid().ToString("N");
+        try
+        {
+            using (var host = Build(
+                before: b => b.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["SerilogStepUp:Mode"] = "AlwaysOn",
+                    ["SerilogStepUp:StepUpLevel"] = "Verbose",
+                    ["SerilogStepUp:CategoryFloors:System.Net.Http.HttpClient"] = "Verbose",
+                    ["SerilogStepUp:RedactionRegexes:0"] = "(?i)/reset/[^/?]+",
+                    ["Serilog:Using:0"] = typeof(KeyedCaptureSink).Assembly.GetName().Name,
+                    ["Serilog:WriteTo:0:Name"] = nameof(KeyedCaptureSink.StepUpCapture),
+                    ["Serilog:WriteTo:0:Args:key"] = captureKey,
+                }),
+                after: b => b.Services.AddHttpClient(ClientName).ConfigurePrimaryHttpMessageHandler(() => new StubHandler())))
+            {
+                using var client = host.Services.GetRequiredService<IHttpClientFactory>().CreateClient(ClientName);
+                using var response = await client.GetAsync("http://billing.test/a/reset/reset-secret?token=abc", TestContext.Current.CancellationToken);
+            }
+
+            var uris = KeyedCaptureSink.Events(captureKey)
+                .Where(e => e.Properties.ContainsKey("Uri"))
+                .Select(e => e.Properties["Uri"].ToString() + " " + e.RenderMessage())
+                .ToList();
+            Assert.NotEmpty(uris);
+            Assert.All(uris, text => Assert.DoesNotContain("reset-secret", text, StringComparison.Ordinal));
+            Assert.All(uris, text => Assert.DoesNotContain("abc", text, StringComparison.Ordinal));
+        }
+        finally
+        {
+            KeyedCaptureSink.Forget(captureKey);
+        }
+    }
+
+    [Fact]
     public async Task PlainClient_HttpClientFloorLowered_RequestHeaderEventShowsVisibleValueAndMasksAuthorization()
     {
         var captureKey = Guid.NewGuid().ToString("N");
