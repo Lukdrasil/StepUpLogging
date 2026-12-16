@@ -21,17 +21,16 @@ namespace Lukdrasil.StepUpLogging;
 /// <summary>
 /// Adds to an event that carries an exception the log scopes that were open where that exception, or one of its inner
 /// exceptions (every entry of an <see cref="AggregateException"/> included), was thrown. Every first-chance exception
-/// records the <c>LogContext</c> and the execution context; the execution context restores the <c>AsyncLocal</c> scope
-/// of <c>Serilog.Extensions.Logging</c>, so <c>BeginScope</c> scopes come back as well. A property the event already
-/// has is kept, and the deepest throw site wins: inner exceptions are replayed before the exception that wraps them,
-/// and an exception's first throw before its rethrows. The <c>FirstChanceException</c> subscription is process-wide,
-/// made once and never removed (ADR 0038).
+/// records only the execution context, and a throw site whose execution context is the one already recorded for that
+/// exception is skipped. At replay the <c>LogContext</c> is read inside the recorded execution context, which holds both
+/// the <c>LogContext</c> and the <c>AsyncLocal</c> scope of <c>Serilog.Extensions.Logging</c>, so <c>BeginScope</c>
+/// scopes come back as well. A property the event already has is kept, and the deepest throw site wins: inner
+/// exceptions are replayed before the exception that wraps them, and an exception's first throw before its rethrows.
+/// The <c>FirstChanceException</c> subscription is process-wide, made once and never removed (ADR 0038).
 /// </summary>
 internal sealed class ThrowContextEnricher : ILogEventEnricher
 {
-    private readonly record struct ThrowSite(ILogEventEnricher LogContext, ExecutionContext ExecutionContext);
-
-    private static readonly ConditionalWeakTable<Exception, List<ThrowSite>> Captured = new();
+    private static readonly ConditionalWeakTable<Exception, List<ExecutionContext>> Captured = new();
 
     static ThrowContextEnricher() => AppDomain.CurrentDomain.FirstChanceException += OnFirstChance;
 
@@ -45,7 +44,15 @@ internal sealed class ThrowContextEnricher : ILogEventEnricher
         var sites = Captured.GetOrCreateValue(e.Exception);
         lock (sites)
         {
-            sites.Add(new ThrowSite(LogContext.Clone(), executionContext));
+            foreach (var recorded in sites)
+            {
+                if (ReferenceEquals(recorded, executionContext))
+                {
+                    return;
+                }
+            }
+
+            sites.Add(executionContext);
         }
     }
 
@@ -76,7 +83,7 @@ internal sealed class ThrowContextEnricher : ILogEventEnricher
             return;
         }
 
-        ThrowSite[] snapshot;
+        ExecutionContext[] snapshot;
         lock (sites)
         {
             snapshot = [.. sites];
@@ -84,7 +91,7 @@ internal sealed class ThrowContextEnricher : ILogEventEnricher
 
         foreach (var site in snapshot)
         {
-            ExecutionContext.Run(site.ExecutionContext, _ => site.LogContext.Enrich(logEvent, propertyFactory), null);
+            ExecutionContext.Run(site, _ => LogContext.Clone().Enrich(logEvent, propertyFactory), null);
         }
     }
 }

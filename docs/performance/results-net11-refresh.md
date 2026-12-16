@@ -96,6 +96,20 @@ measurable on this path. The outbound summary itself adds about 0.9 to 1.4 us an
 
 The handler adds 292 ns and 274 B to every first-chance exception in the process, logged or not (+50 %).
 
+### C3: leaner throw-site capture (pending central run)
+
+`ThrowContextEnricher` now records only the execution context per throw and skips a throw site whose execution
+context is the one already recorded for that exception. `ThrowContextBenchmarks` gains `ThrowThroughTenAsyncFrames`:
+one exception thrown in the innermost of 10 async frames, rethrown by each. Numbers are pending the central
+`--job short` run on .NET 11.
+
+| `CaptureScopesOnException` | Row | Before | After |
+|---|---|---|---|
+| off | `ThrowAndCatch` | pending | pending |
+| on (the default) | `ThrowAndCatch` | pending | pending |
+| off | `ThrowThroughTenAsyncFrames` | pending | pending |
+| on (the default) | `ThrowThroughTenAsyncFrames` | pending | pending |
+
 ## Improvement candidates, ranked
 
 Ranked by measured size times how often the path runs. A static review of the code since `2271e62` supplied
