@@ -21,7 +21,7 @@ public class ExcludedPathAllocationTests
         var builder = TestHosts.NewBuilder();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["SerilogStepUp:RedactionRegexes:0"] = "token=[^&]+",
+            ["StepUp:RedactionRegexes:0"] = "token=[^&]+",
         });
         builder.AddStepUpLogging();
         return builder.Build();

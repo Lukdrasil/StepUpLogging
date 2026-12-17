@@ -24,7 +24,7 @@ The library's documents at the target version are the single source of truth. Re
 - `CHANGELOG.md`: every change per version.
 - `README.md`: setup, defaults, redaction, Aspire, and an index of the `docs/` pages.
 - `docs/request-logging.md`, `docs/category-control.md`, `docs/hosting.md`: request logging, category options, workers and command-line tools.
-- `CONFIGURATION.md`: every `SerilogStepUp` option.
+- `CONFIGURATION.md`: every `StepUp` option.
 
 ## 1. Inventory
 
@@ -37,9 +37,9 @@ Find every project that references the package or logs, and record for each:
   any third-party provider), `ClearProviders`, `AddHttpLogging`/`UseHttpLogging`, `AddW3CLogging`;
 - the OpenTelemetry registration: `AddOpenTelemetry`, `UseOtlpExporter`, `AddOtlpExporter`, and whether it sits in
   a shared `ServiceDefaults` project (Aspire);
-- the configuration: the `Serilog` and `SerilogStepUp` sections and the `Logging` section in every
+- the configuration: the `Serilog` and `StepUp` sections (or `SerilogStepUp`, the name up to 10.3.0) and the `Logging` section in every
   `appsettings*.json`, environment-specific files, Helm values, Compose files, Kubernetes manifests and launch
-  profiles, and the `OTEL_*` and `SerilogStepUp__*` / `Serilog__*` environment variables;
+  profiles, and the `OTEL_*` and `StepUp__*` / `SerilogStepUp__*` / `Serilog__*` environment variables;
 - every place that logs request data or secrets itself: `EnrichDiagnosticContext`, `LogContext.PushProperty`,
   `BeginScope`, `{@...}` destructuring of requests, headers, tokens or bodies, exception messages built from input.
 
@@ -88,9 +88,9 @@ warnings as errors if the repository does, and run its tests.
    false, the default), so the code search is the check, the Warning only a backstop.
 3. **No bootstrap or static logger on an output.** Remove `CreateBootstrapLogger()` and `Log.Logger = ...` that write
    to the console or a file; they write before the host exists, outside the pipeline, in their own format. If static
-   `Log.*` calls remain, set `SerilogStepUp:SetStaticLogger` to `true` so they go through the pipeline.
+   `Log.*` calls remain, set `StepUp:SetStaticLogger` to `true` so they go through the pipeline.
 4. **Outputs from the options, once.** The library owns the OTLP, console and file outputs: OTLP from
-   `OTEL_EXPORTER_OTLP_ENDPOINT`, console from `SerilogStepUp:EnableConsoleLogging`, file from the `logFilePath`
+   `OTEL_EXPORTER_OTLP_ENDPOINT`, console from `StepUp:EnableConsoleLogging`, file from the `logFilePath`
    argument of `AddStepUpLogging`. Remove a
    `Serilog:WriteTo` (or `WriteTo.*` in code) entry that duplicates one of them: a `Console` sink next to
    `EnableConsoleLogging`, an `OpenTelemetry` sink next to the OTLP export, a `File` sink on the library's file path.

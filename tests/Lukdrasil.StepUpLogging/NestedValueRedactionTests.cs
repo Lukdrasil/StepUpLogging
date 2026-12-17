@@ -26,10 +26,10 @@ public class NestedValueRedactionTests
             builder.WebHost.UseTestServer();
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["SerilogStepUp:EnableOtlpExporter"] = "false",
-                ["SerilogStepUp:BaseLevel"] = "Information",
-                ["SerilogStepUp:RedactLogEventProperties"] = redactLogEventProperties.ToString(),
-                ["SerilogStepUp:RedactionRegexes:0"] = "secret-[a-z]+",
+                ["StepUp:EnableOtlpExporter"] = "false",
+                ["StepUp:BaseLevel"] = "Information",
+                ["StepUp:RedactLogEventProperties"] = redactLogEventProperties.ToString(),
+                ["StepUp:RedactionRegexes:0"] = "secret-[a-z]+",
                 ["Serilog:Using:0"] = typeof(KeyedCaptureSink).Assembly.GetName().Name,
                 ["Serilog:WriteTo:0:Name"] = nameof(KeyedCaptureSink.StepUpCapture),
                 ["Serilog:WriteTo:0:Args:key"] = key,

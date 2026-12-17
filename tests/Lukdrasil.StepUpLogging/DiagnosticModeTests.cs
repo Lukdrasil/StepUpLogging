@@ -263,23 +263,24 @@ public class DiagnosticModeTests
         public static DiagnosticHost Start(
             (string Key, string Value)[] overrides,
             bool registerFakeTime,
-            Action<HostApplicationBuilder> addStepUpLogging)
+            Action<HostApplicationBuilder> addStepUpLogging,
+            string section = "StepUp")
         {
             var captureKey = Guid.NewGuid().ToString("N");
             var settings = new Dictionary<string, string?>
             {
-                ["SerilogStepUp:EnableOtlpExporter"] = "false",
-                ["SerilogStepUp:Mode"] = "Diagnostic",
-                ["SerilogStepUp:BaseLevel"] = "Warning",
-                ["SerilogStepUp:StepUpLevel"] = "Information",
-                ["SerilogStepUp:DurationSeconds"] = "300",
+                [section + ":EnableOtlpExporter"] = "false",
+                [section + ":Mode"] = "Diagnostic",
+                [section + ":BaseLevel"] = "Warning",
+                [section + ":StepUpLevel"] = "Information",
+                [section + ":DurationSeconds"] = "300",
                 ["Serilog:Using:0"] = typeof(KeyedCaptureSink).Assembly.GetName().Name,
                 ["Serilog:WriteTo:0:Name"] = nameof(KeyedCaptureSink.StepUpCapture),
                 ["Serilog:WriteTo:0:Args:key"] = captureKey,
             };
             foreach (var (key, value) in overrides)
             {
-                settings["SerilogStepUp:" + key] = value;
+                settings[section + ":" + key] = value;
             }
 
             var time = new FakeTimeProvider();

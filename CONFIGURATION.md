@@ -6,11 +6,11 @@ A quick reminder of the idea behind the library. Normally your app logs only a f
 
 ## Where you set options
 
-Most options live in the `SerilogStepUp` section of `appsettings.json`:
+Most options live in the `StepUp` section of `appsettings.json`:
 
 ```json
 {
-  "SerilogStepUp": {
+  "StepUp": {
     "BaseLevel": "Warning",
     "StepUpLevel": "Information",
     "DurationSeconds": 3
@@ -21,10 +21,10 @@ Most options live in the `SerilogStepUp` section of `appsettings.json`:
 You can set the same options with environment variables. Replace each `:` with a double underscore `__`:
 
 ```bash
-SerilogStepUp__BaseLevel=Warning
-SerilogStepUp__ClientIpLogging=Prefix
-SerilogStepUp__ExcludePaths__0=/healthz      # list entries use an index
-SerilogStepUp__CategoryFloors__MyApp.Chatty=Warning
+StepUp__BaseLevel=Warning
+StepUp__ClientIpLogging=Prefix
+StepUp__ExcludePaths__0=/healthz      # list entries use an index
+StepUp__CategoryFloors__MyApp.Chatty=Warning
 ```
 
 You can also set them in code. `AddStepUpLogging` takes an optional delegate that runs after the configuration section is read, so a value set there wins:
@@ -42,7 +42,7 @@ A few things to know:
 - **Names are case-insensitive.** `"baselevel"` works like `"BaseLevel"`. Level names are the Serilog ones: `Verbose`, `Debug`, `Information`, `Warning`, `Error`, `Fatal`.
 - **Invalid values stop the app.** The host refuses to start and the error names each bad key and the value it got (ADR 0007). A typo in a level name, a duration of 0 or a broken regex is caught at startup, not hours later.
 - **Options are read once at startup.** A change needs a restart.
-- **The startup report.** When the logger is built, the library writes one Information line with the effective configuration (mode, levels, outputs, client IP modes, request summary). It also writes a Warning for each key under `SerilogStepUp` that matches no option (often a typo), and a Warning for an option that has no effect. Examples: `ConsoleFormat` set while `EnableConsoleLogging` is false, `RedactLogEventProperties` set with no `RedactionRegexes`, or `RequestSummaryDetail` changed while no request summary is on, or `RequestSummaryOnError` set to `Omit` while `AlwaysLogRequestSummary` is false. It also warns when `StepUpLevel` or `DiagnosticLevel` is not more verbose than `BaseLevel`, because then stepping up changes nothing, for each `Serilog:MinimumLevel:Override` that hides events the library would export, and for each visible outbound header that is also a sensitive header. It also warns about each `Serilog:WriteTo` or `Serilog:AuditTo` entry that duplicates a library output: a `Console` sink while `EnableConsoleLogging` is true, an `OpenTelemetry` sink while `EnableOtlpExporter` is true. An entry nested in the `Args:configure` list of another entry, such as a `Console` inside `Async`, counts too, and the Warning names its full key, for example `Serilog:WriteTo:0:Args:configure:0`.
+- **The startup report.** When the logger is built, the library writes one Information line with the effective configuration (mode, levels, outputs, client IP modes, request summary). It also writes a Warning for each key under `StepUp` that matches no option (often a typo), a Warning when the options come from the deprecated `SerilogStepUp` section or when that section is ignored because `StepUp` is set, and a Warning for an option that has no effect. Examples: `ConsoleFormat` set while `EnableConsoleLogging` is false, `RedactLogEventProperties` set with no `RedactionRegexes`, or `RequestSummaryDetail` changed while no request summary is on, or `RequestSummaryOnError` set to `Omit` while `AlwaysLogRequestSummary` is false. It also warns when `StepUpLevel` or `DiagnosticLevel` is not more verbose than `BaseLevel`, because then stepping up changes nothing, for each `Serilog:MinimumLevel:Override` that hides events the library would export, and for each visible outbound header that is also a sensitive header. It also warns about each `Serilog:WriteTo` or `Serilog:AuditTo` entry that duplicates a library output: a `Console` sink while `EnableConsoleLogging` is true, an `OpenTelemetry` sink while `EnableOtlpExporter` is true. An entry nested in the `Args:configure` list of another entry, such as a `Console` inside `Async`, counts too, and the Warning names its full key, for example `Serilog:WriteTo:0:Args:configure:0`.
 
 The encrypted spool audit sink is the one exception. Its options are set only in code. See [Audit and the encrypted spool](#audit-and-the-encrypted-spool).
 
@@ -81,7 +81,7 @@ Example: step up to `Debug` for one minute, but never for longer than ten minute
 
 ```json
 {
-  "SerilogStepUp": {
+  "StepUp": {
     "StepUpLevel": "Debug",
     "DurationSeconds": 60,
     "MaxContinuousStepUpSeconds": 600,
@@ -110,7 +110,7 @@ Example: debug logs for the first 15 minutes after a deployment, while still kee
 
 ```json
 {
-  "SerilogStepUp": {
+  "StepUp": {
     "Mode": "Diagnostic",
     "DiagnosticLevel": "Debug",
     "DiagnosticDurationMinutes": 15,
@@ -170,7 +170,7 @@ Example:
 
 ```json
 {
-  "SerilogStepUp": {
+  "StepUp": {
     "CategoryFloors": {
       "MyApp.Chatty": "Warning",
       "Microsoft.AspNetCore.Routing": "Information"
@@ -198,7 +198,7 @@ Only events at or above `StepUpLevel` are buffered (ADR 0015). Set `StepUpLevel`
 
 ```json
 {
-  "SerilogStepUp": {
+  "StepUp": {
     "PreErrorBufferSize": 200,
     "PreErrorMaxContexts": 2048,
     "PreErrorBufferExcludeCategories": [ "MyApp.Metrics" ]
@@ -231,7 +231,7 @@ Example: an access log in the short format, without the health and readiness pro
 
 ```json
 {
-  "SerilogStepUp": {
+  "StepUp": {
     "AlwaysLogRequestSummary": true,
     "RequestSummaryDetail": "Minimal",
     "AdditionalExcludePaths": [ "/ready", "/.well-known/*" ]
@@ -264,7 +264,7 @@ Example: hide e-mail addresses and an API key header of your own, and keep an `O
 
 ```json
 {
-  "SerilogStepUp": {
+  "StepUp": {
     "RedactionRegexes": [ "[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}" ],
     "RedactLogEventProperties": true,
     "RedactionExemptProperties": [ "Jti", "Sid", "OrderId" ],
@@ -288,7 +288,7 @@ Example: also show a vendor request id and the 401 challenge of an upstream.
 
 ```json
 {
-  "SerilogStepUp": {
+  "StepUp": {
     "AdditionalVisibleOutboundHeaders": [ "x-ms-request-id", "WWW-Authenticate" ]
   }
 }
@@ -309,7 +309,7 @@ Both are pseudonymous ids, not secrets, so the redaction patterns skip them by d
 
 ```json
 {
-  "SerilogStepUp": {
+  "StepUp": {
     "RedactionRegexes": [ "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}" ],
     "RedactionExemptProperties": [ "" ]
   }
@@ -317,8 +317,8 @@ Both are pseudonymous ids, not secrets, so the redaction patterns skip them by d
 ```
 
 ```bash
-SerilogStepUp__RedactionExemptProperties__0=        # an empty entry exempts nothing
-SerilogStepUp__RedactionExemptProperties__0=Sid     # or: mask Jti, keep Sid
+StepUp__RedactionExemptProperties__0=        # an empty entry exempts nothing
+StepUp__RedactionExemptProperties__0=Sid     # or: mask Jti, keep Sid
 ```
 
 ## Client IP
@@ -366,7 +366,7 @@ Upgrading from 8.x: to keep the old behaviour, set both options to `Full`.
 
 ```json
 {
-  "SerilogStepUp": {
+  "StepUp": {
     "ClientIpLogging": "Full",
     "ClientIpAudit": "Full"
   }
@@ -377,7 +377,7 @@ Example: audit the IP but do not log it.
 
 ```json
 {
-  "SerilogStepUp": {
+  "StepUp": {
     "ClientIpLogging": "Off",
     "ClientIpAudit": "Full",
     "TrustForwardedHeaders": true
@@ -391,7 +391,7 @@ Example: on a client error request log only the client prefix, and no address on
 
 ```json
 {
-  "SerilogStepUp": {
+  "StepUp": {
     "ClientIpLogging": "Off",
     "ClientIpLoggingOnClientError": "Prefix"
   }
@@ -402,14 +402,14 @@ Example: log a client error request like any other (the 9.1 behaviour).
 
 ```json
 {
-  "SerilogStepUp": {
+  "StepUp": {
     "ClientIpLoggingOnClientError": "Off"
   }
 }
 ```
 
 ```bash
-SerilogStepUp__ClientIpLoggingOnClientError=Off
+StepUp__ClientIpLoggingOnClientError=Off
 ```
 
 `ClientIpLoggingOnClientError` can only raise the mode. With `ClientIpLogging` `Full`, a client error request is logged in full whatever it says.
@@ -432,7 +432,7 @@ Example: readable console lines for a container.
 
 ```json
 {
-  "SerilogStepUp": {
+  "StepUp": {
     "EnableConsoleLogging": true,
     "ConsoleFormat": "Text",
     "ConsoleTraceFormat": "Traceparent"
@@ -460,7 +460,7 @@ Example: readable console lines for a container.
 
 ```json
 {
-  "SerilogStepUp": {
+  "StepUp": {
     "ServiceVersion": "2.4.1",
     "EnrichWithThreadId": true,
     "EnrichWithMachineName": false
@@ -557,7 +557,7 @@ Register `IAuditPayloadEncryptor` as a thread-safe singleton. It owns all key ha
 
 ## OpenTelemetry environment variables
 
-The OTLP address and protocol are read **only from environment variables**, never from `SerilogStepUp` (ADR 0013).
+The OTLP address and protocol are read **only from environment variables**, never from `StepUp` (ADR 0013).
 
 | Variable | What it does | Default |
 |---|---|---|
@@ -586,7 +586,7 @@ The library also reads the standard `Serilog` section with Serilog's own configu
 - `Enrich`, `Properties`, `Filter` and `Destructure` work as usual on the root.
 - **`Serilog:LevelSwitches`** and **`Serilog:FilterSwitches`**. A sink in `WriteTo` or `AuditTo` can name one. Such a switch can only hide events from that sink.
 
-No level and no sink declared in the `Serilog` section, and no `Logging:LogLevel` filter, makes the library export more than the `SerilogStepUp` options allow. `Logging:LogLevel` has no effect at all. One thing can still do it: an enricher in `Serilog:Enrich` that sets the library's own marker property `IsImmediate` or `IsRequestSummary` to the boolean `true` (for example a computed property) exports every event it marks, as `LogImmediate` does. Do not use these two names for your own properties.
+No level and no sink declared in the `Serilog` section, and no `Logging:LogLevel` filter, makes the library export more than the `StepUp` options allow. `Logging:LogLevel` has no effect at all. One thing can still do it: an enricher in `Serilog:Enrich` that sets the library's own marker property `IsImmediate` or `IsRequestSummary` to the boolean `true` (for example a computed property) exports every event it marks, as `LogImmediate` does. Do not use these two names for your own properties.
 
 ```json
 {
@@ -606,7 +606,7 @@ These are code-only settings, passed to `builder.AddStepUpLogging(...)`.
 |---|---|---|---|
 | `configureOptions` | `Action<StepUpLoggingOptions>` | none | Sets options in code. Runs after the configuration section is read, so it wins. |
 | `configure` | `Action<IServiceProvider, LoggerConfiguration>` | none | Extra Serilog setup in code, for example a sink of your own. It runs after the library's sinks. A sink added here sits on the root and sees every event at every level, whatever the step-up state; give it its own `restrictedToMinimumLevel`, or declare it in `Serilog:WriteTo` to put it behind the step-up. Setting this parameter makes the library enrich every event. |
-| `configSectionName` | string | `"SerilogStepUp"` | The configuration section the options are read from. |
+| `configSectionName` | string | `"StepUp"` | The configuration section the options are read from. Under the default, when no key is set under `StepUp`, the deprecated `SerilogStepUp` section is read instead, whole, and the startup report warns. A name you pass is read as given, with no fallback. |
 | `logFilePath` | string | none | When set, also writes exported events to this file. |
 
 ```csharp

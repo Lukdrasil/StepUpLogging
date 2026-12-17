@@ -37,7 +37,7 @@ public class StaticLoggerTests : IDisposable
         var builder = Host.CreateApplicationBuilder();
         var config = new Dictionary<string, string?>
         {
-            ["SerilogStepUp:EnableOtlpExporter"] = "false",
+            ["StepUp:EnableOtlpExporter"] = "false",
         };
         foreach (var (key, value) in extra ?? [])
         {
@@ -77,7 +77,7 @@ public class StaticLoggerTests : IDisposable
     public void SetStaticLoggerViaConfiguration_RoutesStaticLogCallsToConfiguredSink()
     {
         var capture = new CaptureSink();
-        var builder = CreateHostBuilder(new() { ["SerilogStepUp:SetStaticLogger"] = "true" });
+        var builder = CreateHostBuilder(new() { ["StepUp:SetStaticLogger"] = "true" });
         builder.AddStepUpLogging((_, lc) => lc.WriteTo.Sink(capture));
         var marker = "STATIC_" + Guid.NewGuid().ToString("N");
 
@@ -131,8 +131,8 @@ public class StaticLoggerTests : IDisposable
             builder.WebHost.UseTestServer();
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["SerilogStepUp:EnableOtlpExporter"] = "false",
-                ["SerilogStepUp:AlwaysLogRequestSummary"] = "true",
+                ["StepUp:EnableOtlpExporter"] = "false",
+                ["StepUp:AlwaysLogRequestSummary"] = "true",
                 ["Serilog:Using:0"] = "Serilog.Sinks.File",
                 ["Serilog:WriteTo:0:Name"] = "File",
                 ["Serilog:WriteTo:0:Args:path"] = summaryFile,

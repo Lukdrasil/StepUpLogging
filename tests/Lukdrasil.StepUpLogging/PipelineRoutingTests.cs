@@ -69,7 +69,7 @@ public class PipelineRoutingTests
 
             var lc = new LoggerConfiguration();
             new StepUpPipeline(builder, settings, new CompiledRedactionPatterns([]), null)
-                .Configure(lc, Controller, services, configure: null, builder.Configuration.GetSection("SerilogStepUp"));
+                .Configure(lc, Controller, services, configure: null, OptionsSection.Resolve(builder.Configuration, OptionsSection.DefaultName));
             _root = lc.CreateLogger();
         }
 
@@ -439,11 +439,11 @@ public class PipelineRoutingTests
             var builder = Host.CreateApplicationBuilder();
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["SerilogStepUp:EnableOtlpExporter"] = "false",
-                ["SerilogStepUp:EnablePreErrorBuffering"] = "false",
-                ["SerilogStepUp:Mode"] = "AlwaysOn",
-                ["SerilogStepUp:BaseLevel"] = "Warning",
-                ["SerilogStepUp:StepUpLevel"] = "Information",
+                ["StepUp:EnableOtlpExporter"] = "false",
+                ["StepUp:EnablePreErrorBuffering"] = "false",
+                ["StepUp:Mode"] = "AlwaysOn",
+                ["StepUp:BaseLevel"] = "Warning",
+                ["StepUp:StepUpLevel"] = "Information",
                 ["Serilog:Using:0"] = "Serilog.Sinks.File",
                 ["Serilog:WriteTo:0:Name"] = "File",
                 ["Serilog:WriteTo:0:Args:path"] = tempFile,
@@ -477,11 +477,11 @@ public class PipelineRoutingTests
             var builder = Host.CreateApplicationBuilder();
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["SerilogStepUp:EnableOtlpExporter"] = "false",
-                ["SerilogStepUp:EnablePreErrorBuffering"] = "false",
-                ["SerilogStepUp:Mode"] = "Auto",
-                ["SerilogStepUp:BaseLevel"] = "Warning",
-                ["SerilogStepUp:StepUpLevel"] = "Information",
+                ["StepUp:EnableOtlpExporter"] = "false",
+                ["StepUp:EnablePreErrorBuffering"] = "false",
+                ["StepUp:Mode"] = "Auto",
+                ["StepUp:BaseLevel"] = "Warning",
+                ["StepUp:StepUpLevel"] = "Information",
                 ["Serilog:Using:0"] = "Serilog.Sinks.File",
                 ["Serilog:WriteTo:0:Name"] = "File",
                 ["Serilog:WriteTo:0:Args:path"] = tempFile,
@@ -524,14 +524,14 @@ public class PipelineRoutingTests
             var builder = Host.CreateApplicationBuilder();
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["SerilogStepUp:EnableOtlpExporter"] = "false",
-                ["SerilogStepUp:EnablePreErrorBuffering"] = "false",
-                ["SerilogStepUp:Mode"] = "Auto",
-                ["SerilogStepUp:BaseLevel"] = "Warning",
-                ["SerilogStepUp:StepUpLevel"] = "Information",
-                ["SerilogStepUp:NeverStepUpCategories:0"] = "",
-                ["SerilogStepUp:NeverStepUpCategories:1"] = "   ",
-                ["SerilogStepUp:NeverStepUpCategories:2"] = EfCategory,
+                ["StepUp:EnableOtlpExporter"] = "false",
+                ["StepUp:EnablePreErrorBuffering"] = "false",
+                ["StepUp:Mode"] = "Auto",
+                ["StepUp:BaseLevel"] = "Warning",
+                ["StepUp:StepUpLevel"] = "Information",
+                ["StepUp:NeverStepUpCategories:0"] = "",
+                ["StepUp:NeverStepUpCategories:1"] = "   ",
+                ["StepUp:NeverStepUpCategories:2"] = EfCategory,
                 ["Serilog:Using:0"] = "Serilog.Sinks.File",
                 ["Serilog:WriteTo:0:Name"] = "File",
                 ["Serilog:WriteTo:0:Args:path"] = tempFile,
@@ -579,11 +579,11 @@ public class PipelineRoutingTests
             var builder = Host.CreateApplicationBuilder();
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>(settings)
             {
-                ["SerilogStepUp:EnableOtlpExporter"] = "false",
-                ["SerilogStepUp:EnablePreErrorBuffering"] = "true",
-                ["SerilogStepUp:Mode"] = "Auto",
-                ["SerilogStepUp:BaseLevel"] = "Warning",
-                ["SerilogStepUp:StepUpLevel"] = "Information",
+                ["StepUp:EnableOtlpExporter"] = "false",
+                ["StepUp:EnablePreErrorBuffering"] = "true",
+                ["StepUp:Mode"] = "Auto",
+                ["StepUp:BaseLevel"] = "Warning",
+                ["StepUp:StepUpLevel"] = "Information",
                 ["Serilog:Using:0"] = "Serilog.Sinks.File",
                 ["Serilog:WriteTo:0:Name"] = "File",
                 ["Serilog:WriteTo:0:Args:path"] = tempFile,
@@ -614,7 +614,7 @@ public class PipelineRoutingTests
         const string errorToken = "NEVERTRIGGER_ERROR_TOKEN";
 
         var contents = RunNeverTriggerHost(
-            new() { ["SerilogStepUp:NeverTriggerCategories:0"] = "Polly" },
+            new() { ["StepUp:NeverTriggerCategories:0"] = "Polly" },
             logger =>
             {
                 using var activity = new System.Diagnostics.Activity("never-trigger").Start();
@@ -635,8 +635,8 @@ public class PipelineRoutingTests
         RunNeverTriggerHost(
             new()
             {
-                ["SerilogStepUp:NeverTriggerCategories:0"] = "",
-                ["SerilogStepUp:NeverTriggerCategories:1"] = "Polly",
+                ["StepUp:NeverTriggerCategories:0"] = "",
+                ["StepUp:NeverTriggerCategories:1"] = "Polly",
             },
             logger => logger.ForContext("SourceContext", ".Weird").Error("rooted error"),
             waitMs: 2000,

@@ -23,7 +23,7 @@
 1. `dotnet add package Lukdrasil.StepUpLogging`
 2. `builder.AddStepUpLogging();` as the last logging registration.
 3. `app.UseStepUpRequestLogging();` right after `builder.Build()`, in web apps.
-4. Pick an output: `OTEL_EXPORTER_OTLP_ENDPOINT` for a collector, or `SerilogStepUp:EnableConsoleLogging=true` for stdout.
+4. Pick an output: `OTEL_EXPORTER_OTLP_ENDPOINT` for a collector, or `StepUp:EnableConsoleLogging=true` for stdout.
 5. Log through `ILogger<T>` as usual. Nothing else changes in your code.
 
 **Do not.**
@@ -69,7 +69,7 @@ app.UseStepUpRequestLogging();
 app.Run();
 ```
 
-`AddStepUpLogging()` swaps the host's logging for Serilog and reads the `SerilogStepUp` section.
+`AddStepUpLogging()` swaps the host's logging for Serilog and reads the `StepUp` section.
 
 - Register it after, or instead of, any `UseSerilog` or `AddSerilog`. Last Serilog registration wins.
 - If another replaced the StepUp pipeline, `UseStepUpRequestLogging()` throws, as does worker or command-line host startup. Unstarted hosts are not checked.
@@ -86,9 +86,9 @@ Nothing is required. Set per log destination:
 | Deployment | Set | Why |
 |---|---|---|
 | OpenTelemetry collector | `OTEL_EXPORTER_OTLP_ENDPOINT`, and `OTEL_SERVICE_NAME` | Endpoint turns OTLP on, name identifies the app. Aspire sets both. HTTP collector: add `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf`. Auth: `OTEL_EXPORTER_OTLP_HEADERS` |
-| Console (container stdout) | `SerilogStepUp:EnableConsoleLogging` = `true` | Without a collector no output is on. `ConsoleFormat` = `Text`: one readable line per event, not JSON |
-| Behind your own reverse proxy | `SerilogStepUp:TrustForwardedHeaders` = `true`, with `ForwardedHeadersMiddleware` | Else `ClientIp` is the proxy's address |
-| App is a reverse proxy or BFF | `SerilogStepUp:TreatServerErrorStatusAsError` = `false` | A relayed backend 5xx no longer steps up |
+| Console (container stdout) | `StepUp:EnableConsoleLogging` = `true` | Without a collector no output is on. `ConsoleFormat` = `Text`: one readable line per event, not JSON |
+| Behind your own reverse proxy | `StepUp:TrustForwardedHeaders` = `true`, with `ForwardedHeadersMiddleware` | Else `ClientIp` is the proxy's address |
+| App is a reverse proxy or BFF | `StepUp:TreatServerErrorStatusAsError` = `false` | A relayed backend 5xx no longer steps up |
 
 Startup writes one line with the result, for example
 `StepUp logging: Mode Auto, BaseLevel Warning, StepUpLevel Information for 3 s; outputs OTLP http://collector:4317; framework defaults Recommended; request summary off`.
@@ -109,11 +109,11 @@ Check it after the first deploy. `outputs none` means no log leaves the process.
 | Redaction | `Authorization`, `Proxy-Authorization`, `Cookie`, `X-API-Key`, `X-Auth-Token`, `X-Access-Token` and other credential headers always. No regex patterns |
 | Client IP | Not logged or audited. `ClientIp`, `ForwardedFor`, `SourceIp` omitted. `X-Forwarded-For`, `Forwarded`, `X-Real-IP`, `X-Original-For` masked in logged headers ([Client IP](docs/request-logging.md#ip-address-detection)) |
 | Enrichment | `Application`, `Environment`, `MachineName`, trace and span ids, structured exception details |
-| Invalid configuration | Host won't start, error names each bad key and value. Unknown `SerilogStepUp` keys warned |
+| Invalid configuration | Host won't start, error names each bad key and value. Unknown `StepUp` keys warned |
 
 ### Typical setups
 
-**Production with a collector.** No `SerilogStepUp` settings:
+**Production with a collector.** No `StepUp` settings:
 
 ```bash
 OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317
@@ -124,14 +124,14 @@ OTEL_RESOURCE_ATTRIBUTES=deployment.environment=production
 **Container that logs to stdout only:**
 
 ```json
-{ "SerilogStepUp": { "EnableConsoleLogging": true, "ConsoleFormat": "Text" } }
+{ "StepUp": { "EnableConsoleLogging": true, "ConsoleFormat": "Text" } }
 ```
 
 **Local development, everything visible:**
 
 ```json
 {
-  "SerilogStepUp": {
+  "StepUp": {
     "Mode": "AlwaysOn",
     "StepUpLevel": "Debug",
     "EnableConsoleLogging": true,
@@ -160,7 +160,7 @@ public static TBuilder AddServiceDefaults<TBuilder>(this TBuilder builder)
 
 ### Where options are set
 
-Bound from `SerilogStepUp`: `appsettings.json`, `appsettings.{Environment}.json`, environment variables. Env vars join the path with `__` (`SerilogStepUp__DurationSeconds=300`, `SerilogStepUp__ExcludePaths__0=/health`) and beat JSON. Code beats configuration:
+Bound from `StepUp`: `appsettings.json`, `appsettings.{Environment}.json`, environment variables. Env vars join the path with `__` (`StepUp__DurationSeconds=300`, `StepUp__ExcludePaths__0=/health`) and beat JSON. Up to 10.3.0 the section was named `SerilogStepUp`; with no `StepUp` key set, that section is still read and the startup report warns that it is deprecated ([MIGRATION.md](MIGRATION.md)). Code beats configuration:
 
 ```csharp
 builder.AddStepUpLogging(opts =>
@@ -183,7 +183,7 @@ No effect:
 
 - `Logging:LogLevel`: Serilog replaces the `Microsoft.Extensions.Logging` providers and filters. Use `BaseLevel`, `CategoryFloors`, `FrameworkCategoryDefaults`.
 - `Serilog:MinimumLevel:Default`: root always runs at `Verbose`, so buffer and trigger see all. `Serilog:MinimumLevel:Override` still applies but can only quiet, dropping events before step-up, buffer and trigger. Startup warns per override hiding exportable events. Prefer `CategoryFloors`. Floors cap at `Warning`, so keep an `Error` or `Fatal` override only where errors must never be logged.
-- `OtlpEndpoint` and other OTLP keys under `SerilogStepUp`: use the `OTEL_*` environment variables.
+- `OtlpEndpoint` and other OTLP keys under `StepUp`: use the `OTEL_*` environment variables.
 
 ### What a change means in production
 
@@ -231,7 +231,7 @@ File sink: the `logFilePath` parameter of `AddStepUpLogging`. Daily files, 30 ke
 | `RequestSummaryOnError` | `Keep` | `Omit`: a failed request (4xx, 5xx, exception) whose completion event is exported gets the summary fields on that event, no inbound summary. One line, not two |
 | `CaptureRequestBody` | `false` | `true`: POST, PUT, PATCH bodies, up to `MaxBodyCaptureBytes` characters (16384), while stepped up or on a 5xx. Bodies may hold personal data: add `RedactionRegexes`. Each body is buffered in memory |
 | `ExcludePaths` | `/healthz`, `/metrics`, `/health` | A configured list replaces these. Restate them, or use `AdditionalExcludePaths` |
-| `AdditionalExcludePaths` | none | Added to `ExcludePaths` (or its defaults if unset). `SerilogStepUp__AdditionalExcludePaths__0=/.well-known/*` adds one path, defaults kept |
+| `AdditionalExcludePaths` | none | Added to `ExcludePaths` (or its defaults if unset). `StepUp__AdditionalExcludePaths__0=/.well-known/*` adds one path, defaults kept |
 | `TrustForwardedHeaders` | `false` | `true`: `ClientIp` from `X-Forwarded-For`. Any client can forge it unless your proxy overwrites it |
 | `ClientIpLogging` | `Off` | `Prefix`: client prefix (`203.0.113.0/24`, `2001:db8:1234::/48`). `Full`: address and IP headers unchanged, as in 8.x |
 | `ClientIpLoggingOnClientError` | `Full` | Mode for a 400-499 response, if higher than `ClientIpLogging`. `Off` disables it |
@@ -271,14 +271,15 @@ Keys and values of `OTEL_EXPORTER_OTLP_HEADERS` and `OTEL_RESOURCE_ATTRIBUTES` a
 On logger build the library writes, via its own output, at any level:
 
 - One `Information` line: effective config, incl. client IP modes for logs, client errors, audit. OTLP endpoint as scheme, host, port only. `WriteStartupSummary` `false` omits it, not the Warnings.
-- A `Warning` per unknown `SerilogStepUp` key (misspelled `BaseLvel`, or `OtlpEndpoint`). Key ignored.
+- A `Warning` per unknown `StepUp` key (misspelled `BaseLvel`, or `OtlpEndpoint`). Key ignored.
+- A `Warning` when the options come from the deprecated `SerilogStepUp` section, or when that section is ignored because `StepUp` is set.
 - A `Warning` per no-effect value: `ConsoleFormat` with `EnableConsoleLogging` `false`, `RedactLogEventProperties` without `RedactionRegexes`.
 - A `Warning` per `Serilog:MinimumLevel:Override` hiding exportable events ([Where options are set](#where-options-are-set)).
 - A `Warning` per visible outbound header that is also sensitive, as it stays masked ([Outbound header values](docs/request-logging.md#outbound-header-values)).
 - A `Warning` per `Serilog:WriteTo` or `Serilog:AuditTo` entry `Console` with `EnableConsoleLogging` `true`, or `OpenTelemetry` with `EnableOtlpExporter` `true`, also one nested in another entry's `Args:configure` list (such as `Async`). The library writes there too, so each event doubles. Remove the entry.
 
 An invalid value stops startup with an `OptionsValidationException` naming each bad key and its value, for example
-`SerilogStepUp:BaseLevel must be a Serilog level name (Verbose, Debug, Information, Warning, Error, Fatal), got 'Warnign'.`
+`StepUp:BaseLevel must be a Serilog level name (Verbose, Debug, Information, Warning, Error, Fatal), got 'Warnign'.`
 
 ## Documentation
 
@@ -336,7 +337,7 @@ Timestamp=15:54:07.221 Level=ERR TraceId=c4fed5a2d96d1640c013ae014f5d162d Source
 
 ```json
 {
-  "SerilogStepUp": {
+  "StepUp": {
     "EnableConsoleLogging": true,
     "ConsoleFormat": "Text",
     "ConsoleTextProperties": [ "Jti", "UserId", "ClientId" ]
@@ -377,7 +378,7 @@ Use it only behind a proxy you fully control. By default `ClientIp` is `HttpCont
 
 ```json
 {
-  "SerilogStepUp": {
+  "StepUp": {
     "RedactionRegexes": [ "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}" ],
     "RedactionExemptProperties": [ "Jti", "Sid" ]
   }

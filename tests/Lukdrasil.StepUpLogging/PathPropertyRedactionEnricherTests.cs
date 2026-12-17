@@ -290,21 +290,21 @@ internal static class PathHost
         var captureKey = Guid.NewGuid().ToString("N");
         var settings = new Dictionary<string, string?>
         {
-            ["SerilogStepUp:EnableOtlpExporter"] = "false",
-            ["SerilogStepUp:Mode"] = "Auto",
-            ["SerilogStepUp:BaseLevel"] = "Warning",
-            ["SerilogStepUp:StepUpLevel"] = "Information",
-            ["SerilogStepUp:DurationSeconds"] = "300",
-            ["SerilogStepUp:EnablePreErrorBuffering"] = "true",
-            ["SerilogStepUp:AlwaysLogRequestSummary"] = "true",
-            ["SerilogStepUp:FrameworkCategoryDefaults"] = "None",
+            ["StepUp:EnableOtlpExporter"] = "false",
+            ["StepUp:Mode"] = "Auto",
+            ["StepUp:BaseLevel"] = "Warning",
+            ["StepUp:StepUpLevel"] = "Information",
+            ["StepUp:DurationSeconds"] = "300",
+            ["StepUp:EnablePreErrorBuffering"] = "true",
+            ["StepUp:AlwaysLogRequestSummary"] = "true",
+            ["StepUp:FrameworkCategoryDefaults"] = "None",
             ["Serilog:Using:0"] = typeof(KeyedCaptureSink).Assembly.GetName().Name,
             ["Serilog:WriteTo:0:Name"] = nameof(KeyedCaptureSink.StepUpCapture),
             ["Serilog:WriteTo:0:Args:key"] = captureKey,
         };
         foreach (var (key, value) in overrides)
         {
-            settings["SerilogStepUp:" + key] = value;
+            settings["StepUp:" + key] = value;
         }
 
         try

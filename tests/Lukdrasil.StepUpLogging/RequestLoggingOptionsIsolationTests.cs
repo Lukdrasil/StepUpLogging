@@ -31,8 +31,8 @@ public class RequestLoggingOptionsIsolationTests
             builder.WebHost.UseTestServer();
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["SerilogStepUp:EnableOtlpExporter"] = "false",
-                ["SerilogStepUp:EnableConsoleLogging"] = "false",
+                ["StepUp:EnableOtlpExporter"] = "false",
+                ["StepUp:EnableConsoleLogging"] = "false",
                 ["Serilog:Using:0"] = typeof(KeyedCaptureSink).Assembly.GetName().Name,
                 ["Serilog:WriteTo:0:Name"] = nameof(KeyedCaptureSink.StepUpCapture),
                 ["Serilog:WriteTo:0:Args:key"] = captureKey,

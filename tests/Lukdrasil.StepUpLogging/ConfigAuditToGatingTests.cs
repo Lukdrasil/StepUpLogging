@@ -196,7 +196,7 @@ public class ConfigAuditToGatingTests
     private static IHost Build(Dictionary<string, string?> settings)
     {
         var builder = TestHosts.NewBuilder();
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["SerilogStepUp:DurationSeconds"] = "300" });
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["StepUp:DurationSeconds"] = "300" });
         builder.Configuration.AddInMemoryCollection(settings);
         builder.AddStepUpLogging();
         return builder.Build();

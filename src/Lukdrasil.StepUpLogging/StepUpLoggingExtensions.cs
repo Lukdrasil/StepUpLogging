@@ -28,11 +28,12 @@ public static class StepUpLoggingExtensions
 
     /// <summary>
     /// Adds StepUp logging with OpenTelemetry as the primary export mechanism.
-    /// Configuration is loaded from appsettings.json section (default: "SerilogStepUp").
+    /// Configuration is loaded from appsettings.json section (default: "StepUp"; under the default name a configuration
+    /// with no "StepUp" key falls back to the deprecated "SerilogStepUp" section).
     /// </summary>
     /// <param name="builder">The host application builder</param>
     /// <param name="configureOptions">Action to configure StepUpLoggingOptions (enable console output via <see cref="StepUpLoggingOptions.EnableConsoleLogging"/>)</param>
-    /// <param name="configSectionName">Configuration section name (default: SerilogStepUp)</param>
+    /// <param name="configSectionName">Configuration section name (default: StepUp). An explicit name is bound as given, with no fallback.</param>
     /// <param name="logFilePath">Optional file path for additional file sink</param>
     /// <remarks>
     /// Serilog's static <c>Log.Logger</c> is left unchanged unless <see cref="StepUpLoggingOptions.SetStaticLogger"/>
@@ -40,7 +41,7 @@ public static class StepUpLoggingExtensions
     /// </remarks>
     public static IHostApplicationBuilder AddStepUpLogging(this IHostApplicationBuilder builder,
         Action<StepUpLoggingOptions>? configureOptions = null,
-        string configSectionName = "SerilogStepUp",
+        string configSectionName = OptionsSection.DefaultName,
         string? logFilePath = null)
     {
         return AddStepUpLoggingInternal(builder, configureOptions, null, configSectionName, logFilePath);
@@ -48,11 +49,12 @@ public static class StepUpLoggingExtensions
 
     /// <summary>
     /// Adds StepUp logging with OpenTelemetry as the primary export mechanism.
-    /// Configuration is loaded from appsettings.json section (default: "SerilogStepUp").
+    /// Configuration is loaded from appsettings.json section (default: "StepUp"; under the default name a configuration
+    /// with no "StepUp" key falls back to the deprecated "SerilogStepUp" section).
     /// </summary>
     /// <param name="builder">The host application builder</param>
     /// <param name="configure">Optional additional Serilog configuration; receives the resolved <see cref="IServiceProvider"/> (use it to resolve <see cref="IConfiguration"/>/<see cref="IHostEnvironment"/> if needed) and the root <see cref="LoggerConfiguration"/></param>
-    /// <param name="configSectionName">Configuration section name (default: SerilogStepUp)</param>
+    /// <param name="configSectionName">Configuration section name (default: StepUp). An explicit name is bound as given, with no fallback.</param>
     /// <param name="logFilePath">Optional file path for additional file sink</param>
     /// <remarks>
     /// Serilog's static <c>Log.Logger</c> is left unchanged unless <see cref="StepUpLoggingOptions.SetStaticLogger"/>
@@ -60,7 +62,7 @@ public static class StepUpLoggingExtensions
     /// </remarks>
     public static IHostApplicationBuilder AddStepUpLogging(this IHostApplicationBuilder builder,
         Action<IServiceProvider, LoggerConfiguration>? configure,
-        string configSectionName = "SerilogStepUp",
+        string configSectionName = OptionsSection.DefaultName,
         string? logFilePath = null)
     {
         return AddStepUpLoggingInternal(builder, null, configure, configSectionName, logFilePath);
@@ -68,12 +70,13 @@ public static class StepUpLoggingExtensions
 
     /// <summary>
     /// Adds StepUp logging with OpenTelemetry as the primary export mechanism, taking both an options callback and a Serilog configuration callback.
-    /// Configuration is loaded from appsettings.json section (default: "SerilogStepUp").
+    /// Configuration is loaded from appsettings.json section (default: "StepUp"; under the default name a configuration
+    /// with no "StepUp" key falls back to the deprecated "SerilogStepUp" section).
     /// </summary>
     /// <param name="builder">The host application builder</param>
     /// <param name="configureOptions">Action to configure StepUpLoggingOptions, applied after the configuration section is bound</param>
     /// <param name="configure">Additional Serilog configuration; receives the resolved <see cref="IServiceProvider"/> and the root <see cref="LoggerConfiguration"/></param>
-    /// <param name="configSectionName">Configuration section name (default: SerilogStepUp)</param>
+    /// <param name="configSectionName">Configuration section name (default: StepUp). An explicit name is bound as given, with no fallback.</param>
     /// <param name="logFilePath">Optional file path for additional file sink</param>
     /// <remarks>
     /// Serilog's static <c>Log.Logger</c> is left unchanged unless <see cref="StepUpLoggingOptions.SetStaticLogger"/>
@@ -82,7 +85,7 @@ public static class StepUpLoggingExtensions
     public static IHostApplicationBuilder AddStepUpLogging(this IHostApplicationBuilder builder,
         Action<StepUpLoggingOptions>? configureOptions,
         Action<IServiceProvider, LoggerConfiguration>? configure,
-        string configSectionName = "SerilogStepUp",
+        string configSectionName = OptionsSection.DefaultName,
         string? logFilePath = null)
     {
         return AddStepUpLoggingInternal(builder, configureOptions, configure, configSectionName, logFilePath);
@@ -163,8 +166,8 @@ public static class StepUpLoggingExtensions
         string configSectionName,
         string? logFilePath)
     {
-        var optionsSection = builder.Configuration.GetSection(configSectionName);
-        var atRegistration = ReadAtRegistration(optionsSection, configureOptions);
+        var optionsSection = OptionsSection.Resolve(builder.Configuration, configSectionName);
+        var atRegistration = ReadAtRegistration(optionsSection.Section, configureOptions);
         if (atRegistration.EnableOtlpExporter)
         {
             OtlpExport.Register(builder.Services);
@@ -174,12 +177,12 @@ public static class StepUpLoggingExtensions
         // startup so a misconfiguration (invalid level string, non-positive duration) fails fast rather
         // than silently degrading to a fallback (ADR 0007).
         builder.Services.AddOptions<StepUpLoggingOptions>()
-            .Bind(optionsSection)
+            .Bind(optionsSection.Section)
             .Configure(options => configureOptions?.Invoke(options))
             .PostConfigure(StepUpSettings.ApplyDefaults)
             .ValidateOnStart();
         builder.Services.TryAddEnumerable(
-            ServiceDescriptor.Singleton<IValidateOptions<StepUpLoggingOptions>>(new StepUpLoggingOptionsValidator(configSectionName)));
+            ServiceDescriptor.Singleton<IValidateOptions<StepUpLoggingOptions>>(new StepUpLoggingOptionsValidator(optionsSection.Section.Path)));
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IHttpMessageHandlerBuilderFilter, OutboundRequestSummaryFilter>());
         builder.Services.ConfigureHttpClientDefaults(client =>
             client.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IConfigureOptions<HttpClientFactoryOptions>, HttpClientHeaderLogging>()));

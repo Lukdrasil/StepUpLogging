@@ -25,8 +25,8 @@ public class EncryptedSpoolRegistrationTests
         var builder = Host.CreateApplicationBuilder();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["SerilogStepUp:EnableOtlpExporter"] = "false",
-            ["SerilogStepUp:EnablePreErrorBuffering"] = "false",
+            ["StepUp:EnableOtlpExporter"] = "false",
+            ["StepUp:EnablePreErrorBuffering"] = "false",
         });
         return builder;
     }

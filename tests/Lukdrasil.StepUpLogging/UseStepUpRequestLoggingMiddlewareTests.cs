@@ -37,9 +37,9 @@ namespace Lukdrasil.StepUpLogging.Tests
             var captureKey = Guid.NewGuid().ToString("N");
             var settings = new Dictionary<string, string?>
             {
-                ["SerilogStepUp:EnableOtlpExporter"] = "false",
-                ["SerilogStepUp:AlwaysLogRequestSummary"] = "true",
-                ["SerilogStepUp:RequestSummaryLevel"] = "Debug",
+                ["StepUp:EnableOtlpExporter"] = "false",
+                ["StepUp:AlwaysLogRequestSummary"] = "true",
+                ["StepUp:RequestSummaryLevel"] = "Debug",
                 ["Serilog:Using:0"] = typeof(KeyedCaptureSink).Assembly.GetName().Name,
                 ["Serilog:WriteTo:0:Name"] = nameof(KeyedCaptureSink.StepUpCapture),
                 ["Serilog:WriteTo:0:Args:key"] = captureKey,
@@ -172,7 +172,7 @@ namespace Lukdrasil.StepUpLogging.Tests
         {
             var builder = WebApplication.CreateBuilder();
             builder.WebHost.UseTestServer();
-            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["SerilogStepUp:EnableOtlpExporter"] = "false" });
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["StepUp:EnableOtlpExporter"] = "false" });
             builder.Configuration.AddInMemoryCollection(settings);
             if (configure is null)
             {
@@ -217,8 +217,8 @@ namespace Lukdrasil.StepUpLogging.Tests
             {
                 await SendHealthProbe(new Dictionary<string, string?>
                 {
-                    ["SerilogStepUp:BaseLevel"] = "Verbose",
-                    ["SerilogStepUp:StepUpLevel"] = "Verbose",
+                    ["StepUp:BaseLevel"] = "Verbose",
+                    ["StepUp:StepUpLevel"] = "Verbose",
                     ["Serilog:Using:0"] = typeof(KeyedCaptureSink).Assembly.GetName().Name,
                     ["Serilog:WriteTo:0:Name"] = nameof(KeyedCaptureSink.StepUpCapture),
                     ["Serilog:WriteTo:0:Args:key"] = captureKey,
@@ -240,7 +240,7 @@ namespace Lukdrasil.StepUpLogging.Tests
             {
                 await SendHealthProbe(new Dictionary<string, string?>
                 {
-                    ["SerilogStepUp:AlwaysExportCategories:0"] = "Serilog.AspNetCore",
+                    ["StepUp:AlwaysExportCategories:0"] = "Serilog.AspNetCore",
                     ["Serilog:Using:0"] = typeof(KeyedCaptureSink).Assembly.GetName().Name,
                     ["Serilog:WriteTo:0:Name"] = nameof(KeyedCaptureSink.StepUpCapture),
                     ["Serilog:WriteTo:0:Args:key"] = captureKey,

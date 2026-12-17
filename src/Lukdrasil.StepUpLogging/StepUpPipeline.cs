@@ -37,7 +37,7 @@ internal sealed class StepUpPipeline(IHostApplicationBuilder builder, StepUpSett
     /// and writes the startup report through it. <paramref name="configure"/> runs after the library's sinks and
     /// before the redaction enricher, so a property the consumer adds is redacted too (ADR 0022 D5).
     /// </summary>
-    internal void Configure(LoggerConfiguration lc, StepUpLoggingController controller, IServiceProvider services, Action<IServiceProvider, LoggerConfiguration>? configure, IConfigurationSection optionsSection)
+    internal void Configure(LoggerConfiguration lc, StepUpLoggingController controller, IServiceProvider services, Action<IServiceProvider, LoggerConfiguration>? configure, OptionsSection optionsSection)
     {
         var (rootConfig, gatedConfig) = SplitSerilogConfiguration(builder.Configuration);
         foreach (var (cutoff, cutoffSwitch) in controller.RootCutoffs)

@@ -32,15 +32,15 @@ public class RequestSummaryOnErrorTests
         var captureKey = Guid.NewGuid().ToString("N");
         var settings = new Dictionary<string, string?>
         {
-            ["SerilogStepUp:EnableOtlpExporter"] = "false",
-            ["SerilogStepUp:AlwaysLogRequestSummary"] = "true",
+            ["StepUp:EnableOtlpExporter"] = "false",
+            ["StepUp:AlwaysLogRequestSummary"] = "true",
             ["Serilog:Using:0"] = typeof(KeyedCaptureSink).Assembly.GetName().Name,
             ["Serilog:WriteTo:0:Name"] = nameof(KeyedCaptureSink.StepUpCapture),
             ["Serilog:WriteTo:0:Args:key"] = captureKey,
         };
         foreach (var (key, value) in options)
         {
-            settings["SerilogStepUp:" + key] = value;
+            settings["StepUp:" + key] = value;
         }
 
         try

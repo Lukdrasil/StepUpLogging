@@ -62,7 +62,7 @@ public class EnrichmentGateHostTests
     public void Diagnostic_DebugExportedWithApplication()
     {
         var exported = Run(
-            new() { ["SerilogStepUp:Mode"] = "Diagnostic", ["SerilogStepUp:DiagnosticLevel"] = "Debug" },
+            new() { ["StepUp:Mode"] = "Diagnostic", ["StepUp:DiagnosticLevel"] = "Debug" },
             configure: null,
             (services, _) => services.GetRequiredService<Serilog.ILogger>().Debug("{Token}", "GATE_DIAGNOSTIC_DEBUG"));
 
@@ -124,7 +124,7 @@ public class EnrichmentGateHostTests
     public void AlwaysExportDebug_ExportedOnce()
     {
         var exported = Run(
-            new() { ["SerilogStepUp:AlwaysExportCategories:0"] = AlwaysCategory },
+            new() { ["StepUp:AlwaysExportCategories:0"] = AlwaysCategory },
             configure: null,
             (services, _) => services.GetRequiredService<Serilog.ILogger>()
                 .ForContext("SourceContext", AlwaysCategory)
@@ -194,9 +194,9 @@ public class EnrichmentGateHostTests
         var exported = Run(
             new()
             {
-                ["SerilogStepUp:ServiceVersion"] = "9.9.9",
-                ["SerilogStepUp:ServiceInstanceId"] = "instance-1",
-                ["SerilogStepUp:EnrichWithThreadId"] = "true",
+                ["StepUp:ServiceVersion"] = "9.9.9",
+                ["StepUp:ServiceInstanceId"] = "instance-1",
+                ["StepUp:EnrichWithThreadId"] = "true",
             },
             configure: null,
             (services, _) => services.GetRequiredService<Serilog.ILogger>().Warning("{Token}", "GATE_COMMON_WARN"));
@@ -226,12 +226,12 @@ public class EnrichmentGateHostTests
         {
             var settings = new Dictionary<string, string?>
             {
-                ["SerilogStepUp:EnableOtlpExporter"] = "false",
-                ["SerilogStepUp:EnablePreErrorBuffering"] = "true",
-                ["SerilogStepUp:Mode"] = "Auto",
-                ["SerilogStepUp:BaseLevel"] = "Warning",
-                ["SerilogStepUp:StepUpLevel"] = "Information",
-                ["SerilogStepUp:DurationSeconds"] = "300",
+                ["StepUp:EnableOtlpExporter"] = "false",
+                ["StepUp:EnablePreErrorBuffering"] = "true",
+                ["StepUp:Mode"] = "Auto",
+                ["StepUp:BaseLevel"] = "Warning",
+                ["StepUp:StepUpLevel"] = "Information",
+                ["StepUp:DurationSeconds"] = "300",
                 ["Logging:LogLevel:Default"] = "Trace",
                 ["Serilog:Using:0"] = typeof(KeyedCaptureSink).Assembly.GetName().Name,
                 ["Serilog:WriteTo:0:Name"] = nameof(KeyedCaptureSink.StepUpCapture),

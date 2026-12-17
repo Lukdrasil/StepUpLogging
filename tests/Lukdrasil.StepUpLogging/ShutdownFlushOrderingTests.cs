@@ -28,12 +28,12 @@ public class ShutdownFlushOrderingTests
             var builder = Host.CreateApplicationBuilder();
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["SerilogStepUp:EnableOtlpExporter"] = "false",
-                ["SerilogStepUp:EnablePreErrorBuffering"] = "true",
-                ["SerilogStepUp:Mode"] = "Auto",
-                ["SerilogStepUp:BaseLevel"] = "Warning",
-                ["SerilogStepUp:StepUpLevel"] = "Information",
-                ["SerilogStepUp:DurationSeconds"] = "300",
+                ["StepUp:EnableOtlpExporter"] = "false",
+                ["StepUp:EnablePreErrorBuffering"] = "true",
+                ["StepUp:Mode"] = "Auto",
+                ["StepUp:BaseLevel"] = "Warning",
+                ["StepUp:StepUpLevel"] = "Information",
+                ["StepUp:DurationSeconds"] = "300",
             });
             builder.AddStepUpLogging(logFilePath: tempFile);
 

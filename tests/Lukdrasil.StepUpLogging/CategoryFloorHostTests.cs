@@ -126,19 +126,19 @@ public class CategoryFloorHostTests
         {
             var settings = new Dictionary<string, string?>
             {
-                ["SerilogStepUp:EnableOtlpExporter"] = "false",
-                ["SerilogStepUp:EnablePreErrorBuffering"] = "true",
-                ["SerilogStepUp:Mode"] = "Auto",
-                ["SerilogStepUp:BaseLevel"] = "Warning",
-                ["SerilogStepUp:StepUpLevel"] = "Information",
-                ["SerilogStepUp:DurationSeconds"] = "300",
+                ["StepUp:EnableOtlpExporter"] = "false",
+                ["StepUp:EnablePreErrorBuffering"] = "true",
+                ["StepUp:Mode"] = "Auto",
+                ["StepUp:BaseLevel"] = "Warning",
+                ["StepUp:StepUpLevel"] = "Information",
+                ["StepUp:DurationSeconds"] = "300",
                 ["Serilog:Using:0"] = typeof(KeyedCaptureSink).Assembly.GetName().Name,
                 ["Serilog:WriteTo:0:Name"] = nameof(KeyedCaptureSink.StepUpCapture),
                 ["Serilog:WriteTo:0:Args:key"] = captureKey,
             };
             foreach (var (key, value) in overrides)
             {
-                settings["SerilogStepUp:" + key] = value;
+                settings["StepUp:" + key] = value;
             }
 
             var builder = Host.CreateApplicationBuilder();
