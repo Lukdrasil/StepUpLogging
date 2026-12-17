@@ -196,7 +196,7 @@ Add more:
 **appsettings.json:**
 ```json
 {
-  "SerilogStepUp": {
+  "StepUp": {
     "AdditionalSensitiveHeaders": [
       "X-Custom-Secret",
       "X-Internal-Token",
@@ -229,7 +229,7 @@ Values masked as `[REDACTED]` (name kept) in every logged inbound query (complet
 
 ```json
 {
-  "SerilogStepUp": {
+  "StepUp": {
     "AdditionalSensitiveQueryParameters": [ "otp" ]
   }
 }
@@ -241,7 +241,7 @@ Since .NET 9, `IHttpClientFactory` clients log every header value as `*` in thei
 
 ```json
 {
-  "SerilogStepUp": {
+  "StepUp": {
     "AdditionalVisibleOutboundHeaders": [ "x-ms-request-id", "WWW-Authenticate" ]
   }
 }

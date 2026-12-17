@@ -41,19 +41,19 @@ public class SensitiveQueryParameterTests
         var path = pathAndQuery.Split('?')[0];
         var settings = new Dictionary<string, string?>
         {
-            ["SerilogStepUp:EnableOtlpExporter"] = "false",
-            ["SerilogStepUp:Mode"] = "Auto",
-            ["SerilogStepUp:BaseLevel"] = "Information",
-            ["SerilogStepUp:StepUpLevel"] = "Information",
-            ["SerilogStepUp:AlwaysLogRequestSummary"] = "true",
-            ["SerilogStepUp:FrameworkCategoryDefaults"] = "None",
+            ["StepUp:EnableOtlpExporter"] = "false",
+            ["StepUp:Mode"] = "Auto",
+            ["StepUp:BaseLevel"] = "Information",
+            ["StepUp:StepUpLevel"] = "Information",
+            ["StepUp:AlwaysLogRequestSummary"] = "true",
+            ["StepUp:FrameworkCategoryDefaults"] = "None",
             ["Serilog:Using:0"] = typeof(KeyedCaptureSink).Assembly.GetName().Name,
             ["Serilog:WriteTo:0:Name"] = nameof(KeyedCaptureSink.StepUpCapture),
             ["Serilog:WriteTo:0:Args:key"] = captureKey,
         };
         foreach (var (key, value) in overrides)
         {
-            settings["SerilogStepUp:" + key] = value;
+            settings["StepUp:" + key] = value;
         }
 
         var spans = new List<Activity>();

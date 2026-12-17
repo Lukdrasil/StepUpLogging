@@ -7,7 +7,8 @@ namespace Lukdrasil.StepUpLogging;
 /// <summary>
 /// What the library writes once at startup through the bypass logger: one Information line with the effective
 /// configuration, the root cutoffs included (ADR 0049), unless <see cref="StepUpLoggingOptions.WriteStartupSummary"/>
-/// is false, a Warning for each key under the options section that binds to nothing, for each option set to a value
+/// is false, a Warning when the options come from the deprecated <c>SerilogStepUp</c> section or when that section is
+/// ignored because <c>StepUp</c> is set, a Warning for each key under the options section that binds to nothing, for each option set to a value
 /// that has no effect and for each <c>Serilog:MinimumLevel:Override</c> entry that hides events the library would
 /// export (ADR 0047), a Warning for each <c>Serilog:WriteTo</c> or <c>Serilog:AuditTo</c> Console or OpenTelemetry entry,
 /// also one nested in the <c>Args:configure</c> list of any entry, that duplicates the library's console output or OTLP
@@ -18,6 +19,10 @@ internal static class StartupReport
 {
     internal const string SummaryTemplate =
         "StepUp logging: Mode {Mode:l}, BaseLevel {BaseLevel:l}, StepUpLevel {StepUpLevel:l} for {DurationSeconds} s; outputs {Outputs:l}; framework defaults {FrameworkCategoryDefaults:l}; root cutoffs {RootCutoffs:l}; client IP logs {ClientIpLogging:l}, on client error {ClientIpLoggingOnClientError:l}, audit {ClientIpAudit:l}; sensitive query parameters {SensitiveQueryParameters:l}; request summary {RequestSummary:l}";
+
+    internal const string LegacySectionTemplate = "The configuration section SerilogStepUp is deprecated: rename it to StepUp, and the environment variables SerilogStepUp__* to StepUp__*.";
+
+    internal const string LegacySectionIgnoredTemplate = "The configuration section SerilogStepUp is ignored because StepUp is set: move its keys to StepUp (environment variables StepUp__*) and remove SerilogStepUp.";
 
     internal const string UnknownKeyTemplate = "Unknown configuration key {Key:l} is ignored; see the StepUpLoggingOptions properties for valid keys.";
 
@@ -48,7 +53,7 @@ internal static class StartupReport
             opts => opts.RequestSummaryOnError != RequestSummaryOnErrorMode.Keep && !opts.AlwaysLogRequestSummary),
     ];
 
-    internal static void Write(Serilog.ILogger logger, StepUpSettings settings, IConfigurationSection section, IConfiguration appConfig, string? logFilePath, StepUpLoggingController controller)
+    internal static void Write(Serilog.ILogger logger, StepUpSettings settings, OptionsSection section, IConfiguration appConfig, string? logFilePath, StepUpLoggingController controller)
     {
         var opts = settings.Options;
         if (opts.WriteStartupSummary)
@@ -58,7 +63,16 @@ internal static class StartupReport
                 opts.FrameworkCategoryDefaults.ToString(), RootCutoffsText(controller), opts.ClientIpLogging.ToString(), opts.ClientIpLoggingOnClientError.ToString(), opts.ClientIpAudit.ToString(), SensitiveQueryParametersText(settings), RequestSummaryText(opts));
         }
 
-        foreach (var key in UnknownKeys(section))
+        if (section.Legacy is LegacySectionUse.InUse)
+        {
+            logger.Warning(LegacySectionTemplate);
+        }
+        else if (section.Legacy is LegacySectionUse.Ignored)
+        {
+            logger.Warning(LegacySectionIgnoredTemplate);
+        }
+
+        foreach (var key in UnknownKeys(section.Section))
         {
             logger.Warning(UnknownKeyTemplate, key);
         }

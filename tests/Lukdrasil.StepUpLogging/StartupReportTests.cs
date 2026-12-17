@@ -89,7 +89,7 @@ public class StartupReportTests
 
         var warning = Assert.Single(run.WithTemplate(StartupReport.UnknownKeyTemplate));
         Assert.Equal(LogEventLevel.Warning, warning.Level);
-        Assert.Contains("SerilogStepUp:OtlpEndpoint", warning.RenderMessage(), StringComparison.Ordinal);
+        Assert.Contains("StepUp:OtlpEndpoint", warning.RenderMessage(), StringComparison.Ordinal);
     }
 
     [Fact]

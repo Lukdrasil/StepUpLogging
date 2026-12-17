@@ -23,7 +23,7 @@ On by default, once OTEL is registered:
 
 ```json
 {
-  "SerilogStepUp": {
+  "StepUp": {
     "EnableActivityInstrumentation": true
   }
 }

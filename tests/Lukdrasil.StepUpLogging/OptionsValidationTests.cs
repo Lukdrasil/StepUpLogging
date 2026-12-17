@@ -17,7 +17,7 @@ public class OptionsValidationTests
     public void InvalidLevelString_FailsValidationOnStart()
     {
         Assert.Throws<OptionsValidationException>(
-            () => BuildHost(("SerilogStepUp:BaseLevel", "Warnign")));
+            () => BuildHost(("StepUp:BaseLevel", "Warnign")));
     }
 
     [Theory]
@@ -27,7 +27,7 @@ public class OptionsValidationTests
     public void LevelStringThatIsNotALevelName_FailsValidationOnStart(string level)
     {
         Assert.Throws<OptionsValidationException>(
-            () => BuildHost(("SerilogStepUp:BaseLevel", level)));
+            () => BuildHost(("StepUp:BaseLevel", level)));
     }
 
     [Theory]
@@ -43,7 +43,7 @@ public class OptionsValidationTests
     public void UndefinedEnumNumber_FailsValidationOnStart(string option)
     {
         Assert.Throws<OptionsValidationException>(
-            () => BuildHost(("SerilogStepUp:" + option, "5")));
+            () => BuildHost(("StepUp:" + option, "5")));
     }
 
     [Theory]
@@ -66,17 +66,17 @@ public class OptionsValidationTests
     public void InvalidOption_FailsValidationNamingOnlyThatOption(string option, string value)
     {
         var ex = Assert.Throws<OptionsValidationException>(
-            () => BuildHost(("SerilogStepUp:" + option, value)));
+            () => BuildHost(("StepUp:" + option, value)));
 
         var failure = Assert.Single(ex.Failures);
-        Assert.StartsWith("SerilogStepUp:" + option + " ", failure);
+        Assert.StartsWith("StepUp:" + option + " ", failure);
     }
 
     [Fact]
     public void TwoInvalidOptions_FailValidationNamingBoth()
     {
         var ex = Assert.Throws<OptionsValidationException>(
-            () => BuildHost(("SerilogStepUp:BaseLevel", "Warnign"), ("SerilogStepUp:DurationSeconds", "0")));
+            () => BuildHost(("StepUp:BaseLevel", "Warnign"), ("StepUp:DurationSeconds", "0")));
 
         Assert.Equal(2, ex.Failures.Count());
     }
@@ -85,7 +85,7 @@ public class OptionsValidationTests
     public void InvalidRedactionRegex_FailsValidationNamingThePattern()
     {
         var ex = Assert.Throws<OptionsValidationException>(
-            () => BuildHost(("SerilogStepUp:RedactionRegexes:0", "password=(")));
+            () => BuildHost(("StepUp:RedactionRegexes:0", "password=(")));
 
         var failure = Assert.Single(ex.Failures);
         Assert.Contains("RedactionRegexes", failure);
@@ -96,20 +96,20 @@ public class OptionsValidationTests
     public void NonPositiveDuration_FailsValidationOnStart()
     {
         Assert.Throws<OptionsValidationException>(
-            () => BuildHost(("SerilogStepUp:DurationSeconds", "0")));
+            () => BuildHost(("StepUp:DurationSeconds", "0")));
     }
 
     [Fact]
     public void NegativeMaxBodyCaptureBytes_FailsValidationOnStart()
     {
         Assert.Throws<OptionsValidationException>(
-            () => BuildHost(("SerilogStepUp:MaxBodyCaptureBytes", "-1")));
+            () => BuildHost(("StepUp:MaxBodyCaptureBytes", "-1")));
     }
 
     [Fact]
     public void PositiveMaxBodyCaptureBytes_ResolvesOnStart()
     {
-        using var host = BuildHost(("SerilogStepUp:MaxBodyCaptureBytes", "1"));
+        using var host = BuildHost(("StepUp:MaxBodyCaptureBytes", "1"));
 
         var opts = host.Services.GetRequiredService<IOptions<StepUpLoggingOptions>>().Value;
 
@@ -119,7 +119,7 @@ public class OptionsValidationTests
     [Fact]
     public void CapDisabled_ResolvesOnStart()
     {
-        using var host = BuildHost(("SerilogStepUp:MaxContinuousStepUpSeconds", "0"));
+        using var host = BuildHost(("StepUp:MaxContinuousStepUpSeconds", "0"));
 
         var opts = host.Services.GetRequiredService<IOptions<StepUpLoggingOptions>>().Value;
 
@@ -130,8 +130,8 @@ public class OptionsValidationTests
     public void CapEqualToDuration_ResolvesOnStart()
     {
         using var host = BuildHost(
-            ("SerilogStepUp:DurationSeconds", "180"),
-            ("SerilogStepUp:MaxContinuousStepUpSeconds", "180"));
+            ("StepUp:DurationSeconds", "180"),
+            ("StepUp:MaxContinuousStepUpSeconds", "180"));
 
         var opts = host.Services.GetRequiredService<IOptions<StepUpLoggingOptions>>().Value;
 
@@ -142,29 +142,29 @@ public class OptionsValidationTests
     public void ZeroPreErrorBufferSize_FailsValidationOnStart()
     {
         Assert.Throws<OptionsValidationException>(
-            () => BuildHost(("SerilogStepUp:PreErrorBufferSize", "0")));
+            () => BuildHost(("StepUp:PreErrorBufferSize", "0")));
     }
 
     [Fact]
     public void NegativePreErrorBufferSize_FailsValidationOnStart()
     {
         Assert.Throws<OptionsValidationException>(
-            () => BuildHost(("SerilogStepUp:PreErrorBufferSize", "-1")));
+            () => BuildHost(("StepUp:PreErrorBufferSize", "-1")));
     }
 
     [Fact]
     public void NegativePreErrorMaxContexts_FailsValidationOnStart()
     {
         Assert.Throws<OptionsValidationException>(
-            () => BuildHost(("SerilogStepUp:PreErrorMaxContexts", "-1")));
+            () => BuildHost(("StepUp:PreErrorMaxContexts", "-1")));
     }
 
     [Fact]
     public void PositivePreErrorBufferBounds_ResolveOnStart()
     {
         using var host = BuildHost(
-            ("SerilogStepUp:PreErrorBufferSize", "5"),
-            ("SerilogStepUp:PreErrorMaxContexts", "7"));
+            ("StepUp:PreErrorBufferSize", "5"),
+            ("StepUp:PreErrorMaxContexts", "7"));
 
         var opts = host.Services.GetRequiredService<IOptions<StepUpLoggingOptions>>().Value;
 
@@ -215,7 +215,7 @@ public class OptionsValidationTests
     {
         var dict = new Dictionary<string, string?>
         {
-            ["SerilogStepUp:EnableOtlpExporter"] = "false",
+            ["StepUp:EnableOtlpExporter"] = "false",
         };
         foreach (var (key, value) in settings)
         {
@@ -254,8 +254,8 @@ public class OptionsValidationTests
     public void PreErrorBufferExcludeCategories_BindsFromConfig()
     {
         using var host = BuildHost(
-            ("SerilogStepUp:PreErrorBufferExcludeCategories:0", "Microsoft.AspNetCore.Routing"),
-            ("SerilogStepUp:PreErrorBufferExcludeCategories:1", "Polly"));
+            ("StepUp:PreErrorBufferExcludeCategories:0", "Microsoft.AspNetCore.Routing"),
+            ("StepUp:PreErrorBufferExcludeCategories:1", "Polly"));
 
         Assert.Equal(["Microsoft.AspNetCore.Routing", "Polly"], ResolveOptions(host).PreErrorBufferExcludeCategories);
     }
@@ -276,7 +276,7 @@ public class OptionsValidationTests
     public void CategoryFloorAboveWarning_FailsValidationNamingTheKey(string level)
     {
         var ex = Assert.Throws<OptionsValidationException>(
-            () => BuildHost(("SerilogStepUp:CategoryFloors:Contoso.Payments", level)));
+            () => BuildHost(("StepUp:CategoryFloors:Contoso.Payments", level)));
 
         Assert.Contains("Contoso.Payments", ex.Message);
     }
@@ -284,7 +284,7 @@ public class OptionsValidationTests
     [Fact]
     public void CategoryFloorWarning_ResolvesOnStart()
     {
-        using var host = BuildHost(("SerilogStepUp:CategoryFloors:Contoso.Payments", "Warning"));
+        using var host = BuildHost(("StepUp:CategoryFloors:Contoso.Payments", "Warning"));
 
         Assert.Equal("Warning", ResolveOptions(host).CategoryFloors["Contoso.Payments"]);
     }
@@ -304,7 +304,7 @@ public class OptionsValidationTests
     public void DiagnosticDurationOutOfRange_FailsValidationOnStart(string minutes)
     {
         var ex = Assert.Throws<OptionsValidationException>(
-            () => BuildHost(("SerilogStepUp:DiagnosticDurationMinutes", minutes)));
+            () => BuildHost(("StepUp:DiagnosticDurationMinutes", minutes)));
 
         Assert.Contains("DiagnosticDurationMinutes must be 1-120", ex.Message);
     }
@@ -314,7 +314,7 @@ public class OptionsValidationTests
     [InlineData(120)]
     public void DiagnosticDurationInRange_ResolvesOnStart(int minutes)
     {
-        using var host = BuildHost(("SerilogStepUp:DiagnosticDurationMinutes", minutes.ToString()));
+        using var host = BuildHost(("StepUp:DiagnosticDurationMinutes", minutes.ToString()));
 
         Assert.Equal(minutes, ResolveOptions(host).DiagnosticDurationMinutes);
     }
@@ -324,8 +324,8 @@ public class OptionsValidationTests
     {
         Assert.Throws<OptionsValidationException>(
             () => BuildHost(
-                ("SerilogStepUp:CategoryFloors:Microsoft.AspNetCore", "Warning"),
-                ("SerilogStepUp:DiagnosticExemptCategories:0", "Microsoft.EntityFrameworkCore")));
+                ("StepUp:CategoryFloors:Microsoft.AspNetCore", "Warning"),
+                ("StepUp:DiagnosticExemptCategories:0", "Microsoft.EntityFrameworkCore")));
     }
 
     [Fact]
@@ -333,16 +333,16 @@ public class OptionsValidationTests
     {
         Assert.Throws<OptionsValidationException>(
             () => BuildHost(
-                ("SerilogStepUp:CategoryFloors:Microsoft.EntityFrameworkCore.Database", "Warning"),
-                ("SerilogStepUp:DiagnosticExemptCategories:0", "Microsoft.EntityFrameworkCore")));
+                ("StepUp:CategoryFloors:Microsoft.EntityFrameworkCore.Database", "Warning"),
+                ("StepUp:DiagnosticExemptCategories:0", "Microsoft.EntityFrameworkCore")));
     }
 
     [Fact]
     public void ExemptCategoryNarrowerThanFloorKey_ResolvesOnStart()
     {
         using var host = BuildHost(
-            ("SerilogStepUp:CategoryFloors:Microsoft.EntityFrameworkCore", "Warning"),
-            ("SerilogStepUp:DiagnosticExemptCategories:0", "Microsoft.EntityFrameworkCore.Database.Command"));
+            ("StepUp:CategoryFloors:Microsoft.EntityFrameworkCore", "Warning"),
+            ("StepUp:DiagnosticExemptCategories:0", "Microsoft.EntityFrameworkCore.Database.Command"));
 
         Assert.Equal(["Microsoft.EntityFrameworkCore.Database.Command"], ResolveOptions(host).DiagnosticExemptCategories);
     }
@@ -350,7 +350,7 @@ public class OptionsValidationTests
     [Fact]
     public void ExemptCategoryUnderAFrameworkDefaultKey_ResolvesOnStart()
     {
-        using var host = BuildHost(("SerilogStepUp:DiagnosticExemptCategories:0", "Microsoft.AspNetCore.Routing"));
+        using var host = BuildHost(("StepUp:DiagnosticExemptCategories:0", "Microsoft.AspNetCore.Routing"));
 
         Assert.Equal(["Microsoft.AspNetCore.Routing"], ResolveOptions(host).DiagnosticExemptCategories);
     }
@@ -360,8 +360,8 @@ public class OptionsValidationTests
     {
         Assert.Throws<OptionsValidationException>(
             () => BuildHost(
-                ("SerilogStepUp:FrameworkCategoryDefaults", "None"),
-                ("SerilogStepUp:DiagnosticExemptCategories:0", "Microsoft.AspNetCore.Routing")));
+                ("StepUp:FrameworkCategoryDefaults", "None"),
+                ("StepUp:DiagnosticExemptCategories:0", "Microsoft.AspNetCore.Routing")));
     }
 
     [Fact]
@@ -373,7 +373,7 @@ public class OptionsValidationTests
     [Fact]
     public void FrameworkCategoryDefaults_BindsNoneFromConfig()
     {
-        using var host = BuildHost(("SerilogStepUp:FrameworkCategoryDefaults", "None"));
+        using var host = BuildHost(("StepUp:FrameworkCategoryDefaults", "None"));
 
         Assert.Equal(FrameworkCategoryPreset.None, ResolveOptions(host).FrameworkCategoryDefaults);
     }
@@ -383,7 +383,7 @@ public class OptionsValidationTests
     {
         using var host = BuildHostWith(
             o => o.FrameworkCategoryDefaults = FrameworkCategoryPreset.Recommended,
-            ("SerilogStepUp:FrameworkCategoryDefaults", "None"));
+            ("StepUp:FrameworkCategoryDefaults", "None"));
 
         Assert.Equal(FrameworkCategoryPreset.Recommended, ResolveOptions(host).FrameworkCategoryDefaults);
     }
@@ -391,7 +391,7 @@ public class OptionsValidationTests
     [Fact]
     public void ConsoleFormat_BindsTextFromConfig()
     {
-        using var host = BuildHost(("SerilogStepUp:ConsoleFormat", "Text"));
+        using var host = BuildHost(("StepUp:ConsoleFormat", "Text"));
 
         Assert.Equal(ConsoleLogFormat.Text, ResolveOptions(host).ConsoleFormat);
     }
@@ -427,7 +427,7 @@ public class OptionsValidationTests
     [Fact]
     public void RedactionExemptProperties_Configured_ReplacesTheDefault()
     {
-        using var host = BuildHost(("SerilogStepUp:RedactionExemptProperties:0", "UserId"));
+        using var host = BuildHost(("StepUp:RedactionExemptProperties:0", "UserId"));
 
         Assert.Equal(["UserId"], host.Services.GetRequiredService<CompiledRedactionPatterns>().ExemptProperties);
     }
@@ -435,7 +435,7 @@ public class OptionsValidationTests
     [Fact]
     public void RedactionExemptProperties_ConfiguredBlank_ExemptsNothing()
     {
-        using var host = BuildHost(("SerilogStepUp:RedactionExemptProperties:0", ""));
+        using var host = BuildHost(("StepUp:RedactionExemptProperties:0", ""));
 
         Assert.Empty(host.Services.GetRequiredService<CompiledRedactionPatterns>().ExemptProperties);
     }
@@ -443,7 +443,7 @@ public class OptionsValidationTests
     [Fact]
     public void RedactionExemptProperties_Configured_ReachesCompiledRedactionPatterns()
     {
-        using var host = BuildHost(("SerilogStepUp:RedactionExemptProperties:0", "Jti"));
+        using var host = BuildHost(("StepUp:RedactionExemptProperties:0", "Jti"));
 
         Assert.Equal(["Jti"], host.Services.GetRequiredService<CompiledRedactionPatterns>().ExemptProperties);
     }
@@ -459,7 +459,7 @@ public class OptionsValidationTests
     [Fact]
     public void ConsoleTextProperties_Configured_ReplacesTheDefault()
     {
-        using var host = BuildHost(("SerilogStepUp:ConsoleTextProperties:0", "UserId"));
+        using var host = BuildHost(("StepUp:ConsoleTextProperties:0", "UserId"));
 
         Assert.Equal(["UserId"], ResolveOptions(host).ConsoleTextProperties!);
     }
@@ -469,7 +469,7 @@ public class OptionsValidationTests
     [InlineData("Compact")]
     public void ConsoleTextProperties_NotConfigured_FullOrCompact_ResolvesToTheLongNames(string detail)
     {
-        using var host = BuildHost(("SerilogStepUp:RequestSummaryDetail", detail));
+        using var host = BuildHost(("StepUp:RequestSummaryDetail", detail));
 
         Assert.Equal(["Jti", "Method", "Path", "StatusCode", "ElapsedMs"], ResolveOptions(host).ConsoleTextProperties!);
     }
@@ -477,7 +477,7 @@ public class OptionsValidationTests
     [Fact]
     public void ConsoleTextProperties_NotConfigured_Minimal_ResolvesToTheShortKeys()
     {
-        using var host = BuildHost(("SerilogStepUp:RequestSummaryDetail", "Minimal"));
+        using var host = BuildHost(("StepUp:RequestSummaryDetail", "Minimal"));
 
         Assert.Equal(["jti", "mth", "path", "sc", "ms"], ResolveOptions(host).ConsoleTextProperties!);
     }
@@ -485,7 +485,7 @@ public class OptionsValidationTests
     [Fact]
     public void ConsoleTextProperties_Configured_Minimal_ReplacesTheDefault()
     {
-        using var host = BuildHost(("SerilogStepUp:RequestSummaryDetail", "Minimal"), ("SerilogStepUp:ConsoleTextProperties:0", "Jti"));
+        using var host = BuildHost(("StepUp:RequestSummaryDetail", "Minimal"), ("StepUp:ConsoleTextProperties:0", "Jti"));
 
         Assert.Equal(["Jti"], ResolveOptions(host).ConsoleTextProperties!);
     }
@@ -502,14 +502,14 @@ public class OptionsValidationTests
     public void BlankCategoryListEntries_ResolveOnStart()
     {
         using var host = BuildHost(
-            ("SerilogStepUp:DiagnosticExemptCategories:0", ""),
-            ("SerilogStepUp:DiagnosticExemptCategories:1", "   "),
-            ("SerilogStepUp:AlwaysExportCategories:0", ""),
-            ("SerilogStepUp:AlwaysExportCategories:1", "   "),
-            ("SerilogStepUp:NeverTriggerCategories:0", ""),
-            ("SerilogStepUp:NeverTriggerCategories:1", "   "),
-            ("SerilogStepUp:PreErrorBufferExcludeCategories:0", ""),
-            ("SerilogStepUp:PreErrorBufferExcludeCategories:1", "   "));
+            ("StepUp:DiagnosticExemptCategories:0", ""),
+            ("StepUp:DiagnosticExemptCategories:1", "   "),
+            ("StepUp:AlwaysExportCategories:0", ""),
+            ("StepUp:AlwaysExportCategories:1", "   "),
+            ("StepUp:NeverTriggerCategories:0", ""),
+            ("StepUp:NeverTriggerCategories:1", "   "),
+            ("StepUp:PreErrorBufferExcludeCategories:0", ""),
+            ("StepUp:PreErrorBufferExcludeCategories:1", "   "));
 
         var opts = ResolveOptions(host);
 
@@ -538,7 +538,7 @@ public class OptionsValidationTests
     [Fact]
     public void DiagnosticMode_BindsFromConfigAndTriggerLeavesTheSwitchAtDiagnosticLevel()
     {
-        using var host = BuildHost(("SerilogStepUp:Mode", "Diagnostic"));
+        using var host = BuildHost(("StepUp:Mode", "Diagnostic"));
         var controller = host.Services.GetRequiredService<StepUpLoggingController>();
 
         controller.Trigger();
@@ -553,7 +553,7 @@ public class OptionsValidationTests
 
     private static T ResolveFromJson<T>(string sectionJson, Func<StepUpLoggingOptions, T> select, Action<StepUpLoggingOptions>? configureOptions = null)
     {
-        var json = $$"""{ "SerilogStepUp": { "EnableOtlpExporter": false {{sectionJson}} } }""";
+        var json = $$"""{ "StepUp": { "EnableOtlpExporter": false {{sectionJson}} } }""";
         var builder = Host.CreateApplicationBuilder();
         builder.Configuration.AddJsonStream(new MemoryStream(Encoding.UTF8.GetBytes(json)));
         builder.AddStepUpLogging(configureOptions);

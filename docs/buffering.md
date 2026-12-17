@@ -41,7 +41,7 @@ appsettings.json:
 
 ```json
 {
-  "SerilogStepUp": {
+  "StepUp": {
     "EnablePreErrorBuffering": true,
     "PreErrorBufferSize": 100,
     "PreErrorMaxContexts": 1024
@@ -62,7 +62,7 @@ appsettings.json:
 
 ```json
 {
-  "SerilogStepUp": {
+  "StepUp": {
     "PreErrorBufferExcludeCategories": [ "Microsoft.AspNetCore.Routing", "Microsoft.AspNetCore.Hosting", "Polly" ]
   }
 }

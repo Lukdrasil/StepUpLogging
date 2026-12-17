@@ -19,7 +19,7 @@ All options with type and effect: [CONFIGURATION.md](../CONFIGURATION.md). "If u
 | `DiagnosticDurationMinutes` | `30` | - | Diagnostic length after startup, 1 to 120 minutes |
 | `NeverStepUpCategories` | `["Microsoft.EntityFrameworkCore.Database.Command"]` (if unconfigured) | - | `SourceContext` prefixes never raised above `BaseLevel`. `[]` pins nothing |
 | `CategoryFloors` | `{}` | - | Prefix to minimum level, export at `max(switch, floor)`, at most `Warning` |
-| `FrameworkCategoryDefaults` | `Recommended` | `SerilogStepUp__FrameworkCategoryDefaults` | Built-in `Warning` floors for framework categories no `CategoryFloors` key matches. `None` = off |
+| `FrameworkCategoryDefaults` | `Recommended` | `StepUp__FrameworkCategoryDefaults` | Built-in `Warning` floors for framework categories no `CategoryFloors` key matches. `None` = off |
 | `DiagnosticExemptCategories` | `[]` | - | Floor prefixes kept in Diagnostic mode. Each must match a `CategoryFloors` key or a `Recommended` framework default |
 | `AlwaysExportCategories` | `[]` | - | Prefixes exported once, any level, via the immediate path |
 | `NeverTriggerCategories` | `[]` | - | Prefixes whose `Error`/`Fatal` never trigger step-up but still export and flush |
@@ -35,8 +35,8 @@ All options with type and effect: [CONFIGURATION.md](../CONFIGURATION.md). "If u
 | (Endpoint/Protocol) | (env only) | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_PROTOCOL` | Env vars only |
 | **Additional Sinks** |
 | `EnableConsoleLogging` | `false` | - | Console output (dev) |
-| `ConsoleFormat` | `Json` | `SerilogStepUp__ConsoleFormat` | `Json` (CompactJSON) or `Text` (logfmt) |
-| `ConsoleTraceFormat` | `TraceId` | `SerilogStepUp__ConsoleTraceFormat` | `Text` trace token: `TraceId` or `Traceparent` (`traceparent=00-<trace id>-<span id>-<flags>`) |
+| `ConsoleFormat` | `Json` | `StepUp__ConsoleFormat` | `Json` (CompactJSON) or `Text` (logfmt) |
+| `ConsoleTraceFormat` | `TraceId` | `StepUp__ConsoleTraceFormat` | `Text` trace token: `TraceId` or `Traceparent` (`traceparent=00-<trace id>-<span id>-<flags>`) |
 | `ConsoleTextProperties` | `["Jti", "Method", "Path", "StatusCode", "ElapsedMs"]` (if unconfigured) | - | Written after `Text` message as `Name=value` when present |
 | **Enrichers** |
 | `EnrichWithExceptionDetails` | `true` | - | Structured exception details |
@@ -56,23 +56,23 @@ All options with type and effect: [CONFIGURATION.md](../CONFIGURATION.md). "If u
 | `CaptureRequestBody` | `false` | - | Capture POST/PUT/PATCH bodies during step-up |
 | `MaxBodyCaptureBytes` | `16384` | - | Body capture limit |
 | `ExcludePaths` | `["/healthz", "/metrics", "/health"]` (if unconfigured) | - | Paths not logged. `[]` excludes nothing |
-| `AdditionalExcludePaths` | `[]` | `SerilogStepUp__AdditionalExcludePaths__0` | Added to `ExcludePaths`, same matching. Defaults kept unless `ExcludePaths` is set |
+| `AdditionalExcludePaths` | `[]` | `StepUp__AdditionalExcludePaths__0` | Added to `ExcludePaths`, same matching. Defaults kept unless `ExcludePaths` is set |
 | `RedactionRegexes` | `[]` | - | Patterns. Always on request metadata and bodies, on app log properties with `RedactLogEventProperties`. See [Security](../README.md#security) |
-| `RedactionExemptProperties` | `["Jti", "Sid"]` (if unconfigured) | `SerilogStepUp__RedactionExemptProperties__0` | Property names never redacted |
+| `RedactionExemptProperties` | `["Jti", "Sid"]` (if unconfigured) | `StepUp__RedactionExemptProperties__0` | Property names never redacted |
 | `RedactLogEventProperties` | `false` | - | Opt-in: also redact app log property values |
 | `AdditionalSensitiveHeaders` | `[]` | - | Extra sensitive headers, masked in request logging and `IHttpClientFactory` header logs |
-| `SensitiveQueryParameters` | built-in list (if unconfigured) | `SerilogStepUp__SensitiveQueryParameters__0` | Values masked as `[REDACTED]` in every logged inbound query, even without `RedactionRegexes`. `[]` masks none. See [Sensitive query parameters](request-logging.md#sensitive-query-parameters) |
-| `AdditionalSensitiveQueryParameters` | `[]` | `SerilogStepUp__AdditionalSensitiveQueryParameters__0` | Added to `SensitiveQueryParameters`, built-in kept unless that is set |
-| `VisibleOutboundHeaders` | built-in list (if unconfigured) | `SerilogStepUp__VisibleOutboundHeaders__0` | Headers whose values `IHttpClientFactory` header logs show, others `*`. `[]` masks all. Sensitive headers stay masked. Visible values skip `RedactionRegexes` unless `RedactLogEventProperties`. Export only at `Verbose`: `"System.Net.Http.HttpClient": "Verbose"` in `CategoryFloors` plus `StepUpLevel` `Verbose`, or `Diagnostic` mode at `DiagnosticLevel` `Verbose`. See [Outbound header values](request-logging.md#outbound-header-values) |
-| `AdditionalVisibleOutboundHeaders` | not set | `SerilogStepUp__AdditionalVisibleOutboundHeaders__0` | Added to `VisibleOutboundHeaders`, built-in kept unless that is set |
+| `SensitiveQueryParameters` | built-in list (if unconfigured) | `StepUp__SensitiveQueryParameters__0` | Values masked as `[REDACTED]` in every logged inbound query, even without `RedactionRegexes`. `[]` masks none. See [Sensitive query parameters](request-logging.md#sensitive-query-parameters) |
+| `AdditionalSensitiveQueryParameters` | `[]` | `StepUp__AdditionalSensitiveQueryParameters__0` | Added to `SensitiveQueryParameters`, built-in kept unless that is set |
+| `VisibleOutboundHeaders` | built-in list (if unconfigured) | `StepUp__VisibleOutboundHeaders__0` | Headers whose values `IHttpClientFactory` header logs show, others `*`. `[]` masks all. Sensitive headers stay masked. Visible values skip `RedactionRegexes` unless `RedactLogEventProperties`. Export only at `Verbose`: `"System.Net.Http.HttpClient": "Verbose"` in `CategoryFloors` plus `StepUpLevel` `Verbose`, or `Diagnostic` mode at `DiagnosticLevel` `Verbose`. See [Outbound header values](request-logging.md#outbound-header-values) |
+| `AdditionalVisibleOutboundHeaders` | not set | `StepUp__AdditionalVisibleOutboundHeaders__0` | Added to `VisibleOutboundHeaders`, built-in kept unless that is set |
 | `TrustForwardedHeaders` | `false` | - | `true`: `ClientIp` from first `X-Forwarded-For` entry (v2 behavior). Only behind your own proxy with `ForwardedHeadersMiddleware` |
-| `ClientIpLogging` | `Off` | `SerilogStepUp__ClientIpLogging` | `Off`, `Prefix` or `Full`: how `ClientIp`, `ForwardedFor` and IP headers are logged. See [IP Address Detection](request-logging.md#ip-address-detection) |
-| `ClientIpLoggingOnClientError` | `Full` | `SerilogStepUp__ClientIpLoggingOnClientError` | Same values. Mode for 4xx, if higher than `ClientIpLogging` |
-| `ClientIpAudit` | `Off` | `SerilogStepUp__ClientIpAudit` | Same values. Audit `SourceIp` |
+| `ClientIpLogging` | `Off` | `StepUp__ClientIpLogging` | `Off`, `Prefix` or `Full`: how `ClientIp`, `ForwardedFor` and IP headers are logged. See [IP Address Detection](request-logging.md#ip-address-detection) |
+| `ClientIpLoggingOnClientError` | `Full` | `StepUp__ClientIpLoggingOnClientError` | Same values. Mode for 4xx, if higher than `ClientIpLogging` |
+| `ClientIpAudit` | `Off` | `StepUp__ClientIpAudit` | Same values. Audit `SourceIp` |
 | `TreatServerErrorStatusAsError` | `true` | - | `false`: status >= 500 with **no** exception logs at Warning, not Error, so no step-up. For a reverse proxy / BFF relaying backend 5xx. Unhandled exceptions stay Error |
 | **Hosting** |
 | `SetStaticLogger` | `false` | - | `true`: sets static `Log.Logger`, host dispose calls `Log.CloseAndFlush()` (pre-5.0.0 behavior). Default: `Log.Logger` untouched, log via DI `ILogger<T>`. Read once at registration. See [MIGRATION.md](../MIGRATION.md#migrating-to-v500) |
-| `WriteStartupSummary` | `true` | `SerilogStepUp__WriteStartupSummary` | `false`: startup report drops its `Information` config line, keeps Warnings. See [Generic host and command-line tools](hosting.md#generic-host-and-command-line-tools) |
+| `WriteStartupSummary` | `true` | `StepUp__WriteStartupSummary` | `false`: startup report drops its `Information` config line, keeps Warnings. See [Generic host and command-line tools](hosting.md#generic-host-and-command-line-tools) |
 | **Service Identification** |
 | `ServiceVersion` | `null` | - | Property on every event, if set |
 | `ServiceInstanceId` | `null` | - | Property on every event, if set |
@@ -90,5 +90,5 @@ A step-up exports every unfloored category at `StepUpLevel`. High-volume ones fl
 Pre-3.1.0 behaviour (step-up raises everything, EF SQL included): empty the list and turn off the framework defaults, which also keep EF SQL at `Warning`:
 
 ```json
-{ "SerilogStepUp": { "NeverStepUpCategories": [], "FrameworkCategoryDefaults": "None" } }
+{ "StepUp": { "NeverStepUpCategories": [], "FrameworkCategoryDefaults": "None" } }
 ```

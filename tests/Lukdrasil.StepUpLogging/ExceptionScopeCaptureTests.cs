@@ -24,15 +24,15 @@ public class ExceptionScopeCaptureTests
         var key = Guid.NewGuid().ToString("N");
         var settings = new Dictionary<string, string?>
         {
-            ["SerilogStepUp:EnableOtlpExporter"] = "false",
-            ["SerilogStepUp:BaseLevel"] = "Information",
+            ["StepUp:EnableOtlpExporter"] = "false",
+            ["StepUp:BaseLevel"] = "Information",
             ["Serilog:Using:0"] = typeof(KeyedCaptureSink).Assembly.GetName().Name,
             ["Serilog:WriteTo:0:Name"] = nameof(KeyedCaptureSink.StepUpCapture),
             ["Serilog:WriteTo:0:Args:key"] = key,
         };
         if (captureScopesOnException is { } capture)
         {
-            settings["SerilogStepUp:CaptureScopesOnException"] = capture.ToString();
+            settings["StepUp:CaptureScopesOnException"] = capture.ToString();
         }
 
         try

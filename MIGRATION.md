@@ -1,6 +1,44 @@
 Upgrading with an agent? [docs/agents/upgrade-consumer.md](docs/agents/upgrade-consumer.md) is a prompt that applies
 these sections in order and then proves that only the library writes logs.
 
+Every example below uses the options section name `StepUp`. Before 10.4.0 the section was `SerilogStepUp`, so on an
+older version write the examples under that name.
+
+# Migrating to v10.4.0
+
+## The options section is `StepUp`
+
+**What changed.** `AddStepUpLogging()` reads its options from the `StepUp` section. `SerilogStepUp` is deprecated but
+still read: when no key is set under `StepUp`, the library binds `SerilogStepUp` as before and the startup report writes
+one Warning:
+
+```
+The configuration section SerilogStepUp is deprecated: rename it to StepUp, and the environment variables SerilogStepUp__* to StepUp__*.
+```
+
+The choice is per section, not per key. Once any key is set under `StepUp`, from any source, `SerilogStepUp` is not
+read at all and a Warning says it is ignored. Rename every source of the section together (JSON files, environment
+variables, Helm values, Compose files, Kubernetes manifests, launch profiles), or a setting left under the old name is
+lost. A `configSectionName` you pass to `AddStepUpLogging` is read as given, with no fallback, so
+`configSectionName: "SerilogStepUp"` keeps the old name without a Warning.
+
+**Why.** Environment variables named `SerilogStepUp__*` were easy to confuse with Serilog's own `Serilog__*` section.
+
+**Migrate.** Rename the section key in every `appsettings*.json`:
+
+```json
+{ "SerilogStepUp": { "BaseLevel": "Warning" } }
+```
+
+becomes
+
+```json
+{ "StepUp": { "BaseLevel": "Warning" } }
+```
+
+and every environment variable `SerilogStepUp__X` to `StepUp__X`, for example `SerilogStepUp__ExcludePaths__0` to
+`StepUp__ExcludePaths__0`. Nothing else changes.
+
 # Migrating to v10.3.0
 
 ## `ILogger.IsEnabled` is false below `Warning` for cut framework categories
@@ -23,14 +61,14 @@ longer sees them. The startup report names the cutoffs in effect (`root cutoffs 
 for one prefix, set a `Verbose` floor for it, which removes that cutoff and changes no export:
 
 ```json
-{ "SerilogStepUp": { "CategoryFloors": { "System.Net.Http.HttpClient": "Verbose" } } }
+{ "StepUp": { "CategoryFloors": { "System.Net.Http.HttpClient": "Verbose" } } }
 ```
 
 That floor replaces the framework default for the prefix, so its events below `Warning` are exported during a step-up
 and flushed by an error again. To restore every prefix, and the 10.2.0 output with it:
 
 ```json
-{ "SerilogStepUp": { "FrameworkCategoryDefaults": "None" } }
+{ "StepUp": { "FrameworkCategoryDefaults": "None" } }
 ```
 
 If you set `Serilog:MinimumLevel:Override` for `System.Net.Http.HttpClient` at `Warning` to get this effect before
@@ -119,7 +157,7 @@ so name every parameter you still want masked:
 
 ```json
 {
-  "SerilogStepUp": {
+  "StepUp": {
     "SensitiveQueryParameters": [ "password", "passwd", "pwd", "secret", "client_secret", "token", "access_token",
       "refresh_token", "id_token", "api_key", "apikey", "sig", "signature", "X-Amz-Signature", "X-Amz-Credential",
       "X-Amz-Security-Token" ]
@@ -148,7 +186,7 @@ call in the upstream's logs. See ADR 0048.
 **Migrate.** Nothing, unless your log reviewers expect only `*`. To restore the previous output:
 
 ```json
-{ "SerilogStepUp": { "VisibleOutboundHeaders": [] } }
+{ "StepUp": { "VisibleOutboundHeaders": [] } }
 ```
 
 The values of visible headers do not pass through `RedactionRegexes` unless `RedactLogEventProperties` is on. A client
@@ -166,7 +204,7 @@ step-up exports, plus immediate events, request summaries and pre-error flushes.
 logger and received every event at `Verbose`. An exception it throws now goes to Serilog's `SelfLog`; before, it reached
 the code that logged.
 
-**Why.** The `SerilogStepUp` options are the one place that decides what is logged. See ADR 0047.
+**Why.** The `StepUp` options are the one place that decides what is logged. See ADR 0047.
 
 **Migrate.** Nothing, unless you relied on one of the two. For a sink that must see everything, add it in code:
 
@@ -187,7 +225,7 @@ still works.
   `FrameworkCategoryDefaults` `Recommended` (the default) the chatty framework categories already export at `Warning`
   and stay out of the pre-error buffer. The other framework categories then export `Information` during a step-up and in
   the events flushed by an error.
-- Your own category at up to `Warning`: move it to `SerilogStepUp:CategoryFloors`. A held event of the category is then
+- Your own category at up to `Warning`: move it to `StepUp:CategoryFloors`. A held event of the category is then
   flushed by an error of its request; to keep it out of that too, list the category in `PreErrorBufferExcludeCategories`.
 - A category at `Error` or `Fatal`: a floor cannot go above `Warning`, and the host does not start with one that does.
   Keep the override only if the category's warnings or errors must not be logged; they also do not start a step-up.
@@ -235,7 +273,7 @@ is the legitimate interest in network and information security (GDPR Art. 6(1)(f
 **Migrate.** To keep the 9.1 output, turn it off:
 
 ```json
-{ "SerilogStepUp": { "ClientIpLoggingOnClientError": "Off" } }
+{ "StepUp": { "ClientIpLoggingOnClientError": "Off" } }
 ```
 
 With `ClientIpLogging` set to `Full`, the logs now also carry `RemotePort` on every request, and `RemoteIp` too when `TrustForwardedHeaders` is on.
@@ -251,7 +289,7 @@ say) no longer masks either. A list you configure replaces the default.
 **Migrate.** To have the patterns mask them again, configure an exempt list without them, or exempt nothing:
 
 ```json
-{ "SerilogStepUp": { "RedactionExemptProperties": [ "" ] } }
+{ "StepUp": { "RedactionExemptProperties": [ "" ] } }
 ```
 
 # Migrating to v9.0.0
@@ -267,7 +305,7 @@ leave out `ClientIp` and `ForwardedFor`, audit events leave out `SourceIp`, and 
 **Migrate.** To keep the 8.x output, set both options to `Full`:
 
 ```json
-{ "SerilogStepUp": { "ClientIpLogging": "Full", "ClientIpAudit": "Full" } }
+{ "StepUp": { "ClientIpLogging": "Full", "ClientIpAudit": "Full" } }
 ```
 
 Set either to `Prefix` to write only the network (`203.0.113.0/24`, `2001:db8:1234::/48`). The field names and the
@@ -340,7 +378,7 @@ its target framework.
 **Migrate.** To keep the previous window, set it:
 
 ```json
-{ "SerilogStepUp": { "DurationSeconds": 180 } }
+{ "StepUp": { "DurationSeconds": 180 } }
 ```
 
 ## OTLP export needs `OTEL_EXPORTER_OTLP_ENDPOINT`
@@ -355,7 +393,7 @@ that was not there.
 address without the variable, set the variable or the option:
 
 ```json
-{ "SerilogStepUp": { "EnableOtlpExporter": true } }
+{ "StepUp": { "EnableOtlpExporter": true } }
 ```
 
 The startup report line lists the outputs in use, so `outputs none` or a missing `OTLP` entry shows the export is off.
@@ -397,7 +435,7 @@ closed the static logger for all of them (issue #31).
   or in configuration:
 
   ```json
-  { "SerilogStepUp": { "SetStaticLogger": true } }
+  { "StepUp": { "SetStaticLogger": true } }
   ```
 
 - **Bootstrap logger.** A `ReloadableLogger` from `CreateBootstrapLogger()` in `Log.Logger` is no
@@ -419,7 +457,7 @@ exclusion off (issue #32).
 **Migrate.** If you configure `ExcludePaths` and still want the default paths excluded, list them:
 
 ```json
-{ "SerilogStepUp": { "ExcludePaths": [ "/healthz", "/metrics", "/health", "/your/path" ] } }
+{ "StepUp": { "ExcludePaths": [ "/healthz", "/metrics", "/health", "/your/path" ] } }
 ```
 
 To add paths and keep the defaults, set `AdditionalExcludePaths` instead of restating them.
@@ -616,7 +654,7 @@ which validates against known proxies — the library cannot guess your proxy to
 
 ```json
 {
-  "SerilogStepUp": {
+  "StepUp": {
     "TrustForwardedHeaders": true
   }
 }
@@ -659,7 +697,7 @@ use the dedicated switch instead:
 
 ```json
 {
-  "SerilogStepUp": {
+  "StepUp": {
     "CaptureRequestBody": false
   }
 }
@@ -725,7 +763,7 @@ above applies):
 
 ```json
 {
-  "SerilogStepUp": {
+  "StepUp": {
     "MaxContinuousStepUpSeconds": 900,
     "StepUpCooldownSeconds": 300
   }
@@ -767,7 +805,7 @@ builder.AddStepUpLogging(opts =>
 });
 ```
 
-You can also set it from configuration: `"SerilogStepUp": { "EnableConsoleLogging": true }`.
+You can also set it from configuration: `"StepUp": { "EnableConsoleLogging": true }`.
 
 ## 2. `configure` delegate signature changed
 

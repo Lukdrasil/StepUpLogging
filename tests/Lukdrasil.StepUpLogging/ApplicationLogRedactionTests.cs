@@ -254,11 +254,11 @@ public class ApplicationLogRedactionTests
         var builder = Host.CreateApplicationBuilder();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["SerilogStepUp:EnableOtlpExporter"] = "false",
-            ["SerilogStepUp:EnablePreErrorBuffering"] = "false",
-            ["SerilogStepUp:Mode"] = "AlwaysOn",
-            ["SerilogStepUp:RedactLogEventProperties"] = "true",
-            ["SerilogStepUp:RedactionRegexes:0"] = "token=[^&]+",
+            ["StepUp:EnableOtlpExporter"] = "false",
+            ["StepUp:EnablePreErrorBuffering"] = "false",
+            ["StepUp:Mode"] = "AlwaysOn",
+            ["StepUp:RedactLogEventProperties"] = "true",
+            ["StepUp:RedactionRegexes:0"] = "token=[^&]+",
         });
         var collector = new CollectingSink();
         builder.AddStepUpLogging((_, lc) => lc.WriteTo.Sink(collector));
@@ -279,11 +279,11 @@ public class ApplicationLogRedactionTests
         var builder = Host.CreateApplicationBuilder();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["SerilogStepUp:EnableOtlpExporter"] = "false",
-            ["SerilogStepUp:EnablePreErrorBuffering"] = "false",
-            ["SerilogStepUp:Mode"] = "AlwaysOn",
-            ["SerilogStepUp:RedactLogEventProperties"] = "false",
-            ["SerilogStepUp:RedactionRegexes:0"] = "token=[^&]+",
+            ["StepUp:EnableOtlpExporter"] = "false",
+            ["StepUp:EnablePreErrorBuffering"] = "false",
+            ["StepUp:Mode"] = "AlwaysOn",
+            ["StepUp:RedactLogEventProperties"] = "false",
+            ["StepUp:RedactionRegexes:0"] = "token=[^&]+",
         });
         var collector = new CollectingSink();
         builder.AddStepUpLogging((_, lc) => lc.WriteTo.Sink(collector));
@@ -312,13 +312,13 @@ public class ApplicationLogRedactionTests
         var builder = Host.CreateApplicationBuilder();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["SerilogStepUp:EnableOtlpExporter"] = "false",
-            ["SerilogStepUp:EnablePreErrorBuffering"] = "true",
-            ["SerilogStepUp:Mode"] = "Auto",
-            ["SerilogStepUp:BaseLevel"] = "Warning",
-            ["SerilogStepUp:StepUpLevel"] = "Information",
-            ["SerilogStepUp:RedactLogEventProperties"] = "true",
-            ["SerilogStepUp:RedactionRegexes:0"] = @"\w+",
+            ["StepUp:EnableOtlpExporter"] = "false",
+            ["StepUp:EnablePreErrorBuffering"] = "true",
+            ["StepUp:Mode"] = "Auto",
+            ["StepUp:BaseLevel"] = "Warning",
+            ["StepUp:StepUpLevel"] = "Information",
+            ["StepUp:RedactLogEventProperties"] = "true",
+            ["StepUp:RedactionRegexes:0"] = @"\w+",
             ["Serilog:Using:0"] = "Serilog.Sinks.File",
             ["Serilog:WriteTo:0:Name"] = "File",
             ["Serilog:WriteTo:0:Args:path"] = tempFile,
@@ -352,12 +352,12 @@ public class ApplicationLogRedactionTests
         var builder = Host.CreateApplicationBuilder();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["SerilogStepUp:EnableOtlpExporter"] = "false",
-            ["SerilogStepUp:EnablePreErrorBuffering"] = "false",
-            ["SerilogStepUp:Mode"] = "AlwaysOn",
-            ["SerilogStepUp:EnrichWithCallStack"] = "true",
-            ["SerilogStepUp:RedactLogEventProperties"] = "true",
-            ["SerilogStepUp:RedactionRegexes:0"] = @"\w+",
+            ["StepUp:EnableOtlpExporter"] = "false",
+            ["StepUp:EnablePreErrorBuffering"] = "false",
+            ["StepUp:Mode"] = "AlwaysOn",
+            ["StepUp:EnrichWithCallStack"] = "true",
+            ["StepUp:RedactLogEventProperties"] = "true",
+            ["StepUp:RedactionRegexes:0"] = @"\w+",
         });
         var collector = new CollectingSink();
         builder.AddStepUpLogging((_, lc) => lc.WriteTo.Sink(collector));
@@ -382,11 +382,11 @@ public class ApplicationLogRedactionTests
         var builder = Host.CreateApplicationBuilder();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["SerilogStepUp:EnableOtlpExporter"] = "false",
-            ["SerilogStepUp:EnablePreErrorBuffering"] = "false",
-            ["SerilogStepUp:Mode"] = "AlwaysOn",
-            ["SerilogStepUp:RedactLogEventProperties"] = "true",
-            ["SerilogStepUp:RedactionRegexes:0"] = "consumer-secret",
+            ["StepUp:EnableOtlpExporter"] = "false",
+            ["StepUp:EnablePreErrorBuffering"] = "false",
+            ["StepUp:Mode"] = "AlwaysOn",
+            ["StepUp:RedactLogEventProperties"] = "true",
+            ["StepUp:RedactionRegexes:0"] = "consumer-secret",
         });
         var collector = new CollectingSink();
         builder.AddStepUpLogging((_, lc) => lc
@@ -408,11 +408,11 @@ public class ApplicationLogRedactionTests
         var builder = Host.CreateApplicationBuilder();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["SerilogStepUp:EnableOtlpExporter"] = "false",
-            ["SerilogStepUp:EnablePreErrorBuffering"] = "false",
-            ["SerilogStepUp:Mode"] = "AlwaysOn",
-            ["SerilogStepUp:RedactLogEventProperties"] = "true",
-            ["SerilogStepUp:RedactionRegexes:0"] = "(?i)/Public/ActionLinks/[^/?]+",
+            ["StepUp:EnableOtlpExporter"] = "false",
+            ["StepUp:EnablePreErrorBuffering"] = "false",
+            ["StepUp:Mode"] = "AlwaysOn",
+            ["StepUp:RedactLogEventProperties"] = "true",
+            ["StepUp:RedactionRegexes:0"] = "(?i)/Public/ActionLinks/[^/?]+",
         });
         var collector = new CollectingSink();
         builder.AddStepUpLogging((_, lc) => lc.WriteTo.Sink(collector));

@@ -12,7 +12,7 @@ public class PreErrorBufferExcludeCategoriesTests
 {
     private const string Routing = "Microsoft.AspNetCore.Routing";
     private const string AppCategory = "MyApp.Orders";
-    private const string ExcludeKey = "SerilogStepUp:PreErrorBufferExcludeCategories:0";
+    private const string ExcludeKey = "StepUp:PreErrorBufferExcludeCategories:0";
 
     [Fact]
     public void ExcludedInformation_ThenErrorInSameTrace_IsNotExported()
@@ -65,7 +65,7 @@ public class PreErrorBufferExcludeCategoriesTests
     public void ExcludedWarning_HeldAtBaseLevelError_IsStillFlushedByTheError()
     {
         var counts = Run(
-            new() { [ExcludeKey] = Routing, ["SerilogStepUp:BaseLevel"] = "Error" },
+            new() { [ExcludeKey] = Routing, ["StepUp:BaseLevel"] = "Error" },
             logger =>
             {
                 logger.ForContext("SourceContext", Routing).Warning("{Token}", "EXCLUDE_ROUTING_WARN_79");
@@ -80,7 +80,7 @@ public class PreErrorBufferExcludeCategoriesTests
     public void Diagnostic_ExcludedDebug_IsExported()
     {
         var counts = Run(
-            new() { [ExcludeKey] = Routing, ["SerilogStepUp:Mode"] = "Diagnostic" },
+            new() { [ExcludeKey] = Routing, ["StepUp:Mode"] = "Diagnostic" },
             logger => logger.ForContext("SourceContext", Routing).Debug("{Token}", "EXCLUDE_ROUTING_DIAG_DEBUG_79"),
             "EXCLUDE_ROUTING_DIAG_DEBUG_79");
 
@@ -91,7 +91,7 @@ public class PreErrorBufferExcludeCategoriesTests
     public void NoExcludedCategories_FrameworkInformation_ThenErrorInSameTrace_IsFlushed()
     {
         var counts = Run(
-            new() { ["SerilogStepUp:FrameworkCategoryDefaults"] = "None" },
+            new() { ["StepUp:FrameworkCategoryDefaults"] = "None" },
             logger =>
             {
                 logger.ForContext("SourceContext", Routing).Information("{Token}", "EXCLUDE_DEFAULT_ROUTING_INFO_79");

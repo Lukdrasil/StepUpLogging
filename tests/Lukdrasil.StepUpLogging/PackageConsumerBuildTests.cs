@@ -186,8 +186,8 @@ public class PackageConsumerBuildTests(PackedStepUpLoggingPackage package) : ICl
             ["Serilog:WriteTo:3:Args:path"] = Path.Combine(logs, "json.json"),
             ["Serilog:WriteTo:3:Args:shared"] = "true",
             ["Serilog:WriteTo:3:Args:formatter"] = "Serilog.Formatting.Json.JsonFormatter, Serilog",
-            ["SerilogStepUp:EnableConsoleLogging"] = "false",
-            ["SerilogStepUp:EnableOtlpExporter"] = "false",
+            ["StepUp:EnableConsoleLogging"] = "false",
+            ["StepUp:EnableOtlpExporter"] = "false",
         });
         builder.WebHost.UseUrls($"http://127.0.0.1:{port}");
         builder.AddStepUpLogging();
@@ -241,9 +241,9 @@ public class PackageConsumerBuildTests(PackedStepUpLoggingPackage package) : ICl
         var builder = Host.CreateApplicationBuilder(args);
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["SerilogStepUp:EnableConsoleLogging"] = "true",
-            ["SerilogStepUp:ConsoleFormat"] = "Text",
-            ["SerilogStepUp:WriteStartupSummary"] = "false",
+            ["StepUp:EnableConsoleLogging"] = "true",
+            ["StepUp:ConsoleFormat"] = "Text",
+            ["StepUp:WriteStartupSummary"] = "false",
         });
         builder.AddStepUpLogging();
 

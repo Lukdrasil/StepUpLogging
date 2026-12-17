@@ -28,7 +28,7 @@ public class FrameworkCategoryDefaultsTests
     private const string Npgsql = "Npgsql.Command";
     private const string Cors = "Microsoft.AspNetCore.Cors.Infrastructure.CorsService";
     private const string AppCategory = "MyApp.Tokens";
-    private const string PresetKey = "SerilogStepUp:FrameworkCategoryDefaults";
+    private const string PresetKey = "StepUp:FrameworkCategoryDefaults";
 
     [Fact]
     public void FrameworkInformation_ThenErrorInSameTrace_IsNotExported()
@@ -58,7 +58,7 @@ public class FrameworkCategoryDefaultsTests
     public void FrameworkInformation_AtSwitchInformation_IsNotExported()
     {
         var counts = Run(
-            new() { ["SerilogStepUp:BaseLevel"] = "Information" },
+            new() { ["StepUp:BaseLevel"] = "Information" },
             logger => logger.ForContext("SourceContext", Hosting).Information("{Token}", "FCD_HOSTING_LIVE_INFO"),
             "FCD_HOSTING_LIVE_INFO");
 
@@ -75,8 +75,8 @@ public class FrameworkCategoryDefaultsTests
             builder.WebHost.UseTestServer();
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["SerilogStepUp:EnableOtlpExporter"] = "false",
-                ["SerilogStepUp:BaseLevel"] = "Information",
+                ["StepUp:EnableOtlpExporter"] = "false",
+                ["StepUp:BaseLevel"] = "Information",
                 ["Serilog:Using:0"] = typeof(KeyedCaptureSink).Assembly.GetName().Name,
                 ["Serilog:WriteTo:0:Name"] = nameof(KeyedCaptureSink.StepUpCapture),
                 ["Serilog:WriteTo:0:Args:key"] = captureKey,
@@ -156,7 +156,7 @@ public class FrameworkCategoryDefaultsTests
     public void KeptInBufferCategoryInformation_AtSwitchInformation_IsNotExported()
     {
         var counts = Run(
-            new() { ["SerilogStepUp:BaseLevel"] = "Information" },
+            new() { ["StepUp:BaseLevel"] = "Information" },
             logger => logger.ForContext("SourceContext", Cors).Information("{Token}", "FCD_CORS_LIVE_INFO"),
             "FCD_CORS_LIVE_INFO");
 
@@ -184,8 +184,8 @@ public class FrameworkCategoryDefaultsTests
         var counts = Run(
             new()
             {
-                ["SerilogStepUp:BaseLevel"] = "Information",
-                ["SerilogStepUp:CategoryFloors:System.Net.Http"] = "Information",
+                ["StepUp:BaseLevel"] = "Information",
+                ["StepUp:CategoryFloors:System.Net.Http"] = "Information",
             },
             logger => logger.ForContext("SourceContext", HttpClientHandler).Information("{Token}", "FCD_USER_HTTPCLIENT_INFO"),
             "FCD_USER_HTTPCLIENT_INFO");
@@ -197,7 +197,7 @@ public class FrameworkCategoryDefaultsTests
     public void UserFloor_OverridingADefault_IsKeptInTheBuffer()
     {
         var counts = Run(
-            new() { ["SerilogStepUp:CategoryFloors:Microsoft.AspNetCore.Routing"] = "Information" },
+            new() { ["StepUp:CategoryFloors:Microsoft.AspNetCore.Routing"] = "Information" },
             logger =>
             {
                 logger.ForContext("SourceContext", Routing).Information("{Token}", "FCD_USER_ROUTING_INFO");
@@ -212,7 +212,7 @@ public class FrameworkCategoryDefaultsTests
     public void AlwaysOn_FrameworkInformation_IsExported()
     {
         var counts = Run(
-            new() { ["SerilogStepUp:Mode"] = "AlwaysOn" },
+            new() { ["StepUp:Mode"] = "AlwaysOn" },
             logger => logger.ForContext("SourceContext", Hosting).Information("{Token}", "FCD_ALWAYSON_HOSTING_INFO"),
             "FCD_ALWAYSON_HOSTING_INFO");
 
@@ -223,7 +223,7 @@ public class FrameworkCategoryDefaultsTests
     public void Diagnostic_FrameworkDebug_IsExported()
     {
         var counts = Run(
-            new() { ["SerilogStepUp:Mode"] = "Diagnostic" },
+            new() { ["StepUp:Mode"] = "Diagnostic" },
             logger => logger.ForContext("SourceContext", Routing).Debug("{Token}", "FCD_DIAG_ROUTING_DEBUG"),
             "FCD_DIAG_ROUTING_DEBUG");
 
@@ -236,8 +236,8 @@ public class FrameworkCategoryDefaultsTests
         var counts = Run(
             new()
             {
-                ["SerilogStepUp:Mode"] = "Diagnostic",
-                ["SerilogStepUp:DiagnosticExemptCategories:0"] = "Microsoft.AspNetCore.Routing",
+                ["StepUp:Mode"] = "Diagnostic",
+                ["StepUp:DiagnosticExemptCategories:0"] = "Microsoft.AspNetCore.Routing",
             },
             logger => logger.ForContext("SourceContext", Routing).Debug("{Token}", "FCD_DIAG_EXEMPT_ROUTING_DEBUG"),
             "FCD_DIAG_EXEMPT_ROUTING_DEBUG");
@@ -251,9 +251,9 @@ public class FrameworkCategoryDefaultsTests
         var counts = Run(
             new()
             {
-                ["SerilogStepUp:Mode"] = "Diagnostic",
-                ["SerilogStepUp:DiagnosticLevel"] = "Warning",
-                ["SerilogStepUp:DiagnosticExemptCategories:0"] = "Microsoft.AspNetCore.Routing",
+                ["StepUp:Mode"] = "Diagnostic",
+                ["StepUp:DiagnosticLevel"] = "Warning",
+                ["StepUp:DiagnosticExemptCategories:0"] = "Microsoft.AspNetCore.Routing",
             },
             logger =>
             {
@@ -278,8 +278,8 @@ public class FrameworkCategoryDefaultsTests
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 [PresetKey] = preset,
-                ["SerilogStepUp:Mode"] = "Auto",
-                ["SerilogStepUp:BaseLevel"] = "Warning",
+                ["StepUp:Mode"] = "Auto",
+                ["StepUp:BaseLevel"] = "Warning",
                 ["Serilog:Using:0"] = typeof(KeyedCaptureSink).Assembly.GetName().Name,
                 ["Serilog:WriteTo:0:Name"] = nameof(KeyedCaptureSink.StepUpCapture),
                 ["Serilog:WriteTo:0:Args:key"] = captureKey,

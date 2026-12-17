@@ -76,9 +76,9 @@ public class ExcludePathMatchingTests
         var captureKey = Guid.NewGuid().ToString("N");
         var settings = new Dictionary<string, string?>
         {
-            ["SerilogStepUp:EnableOtlpExporter"] = "false",
-            ["SerilogStepUp:AlwaysLogRequestSummary"] = "true",
-            ["SerilogStepUp:AdditionalExcludePaths:0"] = "/.well-known/*",
+            ["StepUp:EnableOtlpExporter"] = "false",
+            ["StepUp:AlwaysLogRequestSummary"] = "true",
+            ["StepUp:AdditionalExcludePaths:0"] = "/.well-known/*",
             ["Serilog:Using:0"] = typeof(KeyedCaptureSink).Assembly.GetName().Name,
             ["Serilog:WriteTo:0:Name"] = nameof(KeyedCaptureSink.StepUpCapture),
             ["Serilog:WriteTo:0:Args:key"] = captureKey,

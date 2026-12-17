@@ -22,7 +22,7 @@ Each category option takes `SourceContext` prefixes and does one thing:
 
 ```json
 {
-  "SerilogStepUp": {
+  "StepUp": {
     "CategoryFloors": {
       "Microsoft.AspNetCore": "Warning",
       "Microsoft.AspNetCore.Hosting.Diagnostics": "Information"
@@ -78,7 +78,7 @@ Bring one category back, or turn the defaults off:
 
 ```json
 {
-  "SerilogStepUp": {
+  "StepUp": {
     "CategoryFloors": {
       "System.Net.Http.HttpClient.Keycloak": "Information"
     }
@@ -88,7 +88,7 @@ Bring one category back, or turn the defaults off:
 
 ```json
 {
-  "SerilogStepUp": {
+  "StepUp": {
     "FrameworkCategoryDefaults": "None"
   }
 }
@@ -106,7 +106,7 @@ A setting, not defaults seeded into `CategoryFloors`: the configuration binder c
 
 ```json
 {
-  "SerilogStepUp": {
+  "StepUp": {
     "BaseLevel": "Warning",
     "AlwaysExportCategories": [ "Microsoft.Hosting.Lifetime" ]
   }
@@ -121,7 +121,7 @@ Here the host's "Application started" Information exports although `BaseLevel` i
 
 ```json
 {
-  "SerilogStepUp": {
+  "StepUp": {
     "NeverTriggerCategories": ["Polly"]
   }
 }
@@ -133,7 +133,7 @@ Here the host's "Application started" Information exports although `BaseLevel` i
 
 ```json
 {
-  "SerilogStepUp": {
+  "StepUp": {
     "Mode": "Diagnostic",
     "DiagnosticLevel": "Debug",
     "DiagnosticDurationMinutes": 30

@@ -140,7 +140,7 @@ internal static class BenchmarkFixtures
         var builder = Host.CreateApplicationBuilder();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["SerilogStepUp:EnableOtlpExporter"] = "false",
+            ["StepUp:EnableOtlpExporter"] = "false",
             ["Serilog:Using:0"] = BenchmarkAssemblyName,
             ["Serilog:WriteTo:0:Name"] = nameof(BenchmarkSinkExtensions.Counting),
         });
@@ -156,9 +156,9 @@ internal static class BenchmarkFixtures
             .Select((pattern, index) => StepUpSetting($"RedactionRegexes:{index}", pattern))
             .Append(StepUpSetting("RedactLogEventProperties", "true"));
 
-    /// <summary>One <c>SerilogStepUp</c> option as a configuration entry; <paramref name="key"/> is the option's path under the section.</summary>
+    /// <summary>One <c>StepUp</c> option as a configuration entry; <paramref name="key"/> is the option's path under the section.</summary>
     internal static KeyValuePair<string, string?> StepUpSetting(string key, string value) =>
-        KeyValuePair.Create<string, string?>($"SerilogStepUp:{key}", value);
+        KeyValuePair.Create<string, string?>($"StepUp:{key}", value);
 
     /// <summary>How many events <paramref name="action"/> sent to an output sink.</summary>
     internal static int ExportedBy(Action action)

@@ -50,8 +50,8 @@ public class OutboundRequestSummaryRegistrationTests
         var builder = Host.CreateApplicationBuilder();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["SerilogStepUp:EnableOtlpExporter"] = "false",
-            ["SerilogStepUp:EnablePreErrorBuffering"] = "false",
+            ["StepUp:EnableOtlpExporter"] = "false",
+            ["StepUp:EnablePreErrorBuffering"] = "false",
         });
         builder.AddStepUpLogging(o =>
         {
@@ -87,7 +87,7 @@ public class OutboundRequestSummaryRegistrationTests
             ["OTEL_EXPORTER_OTLP_PROTOCOL"] = protocol,
             ["OTEL_EXPORTER_OTLP_ENDPOINT"] = "http://127.0.0.1:9",
             ["OTEL_EXPORTER_OTLP_TIMEOUT"] = "500",
-            ["SerilogStepUp:EnablePreErrorBuffering"] = "false",
+            ["StepUp:EnablePreErrorBuffering"] = "false",
         });
         builder.Services.AddHttpClient();
         builder.Services.AddSingleton<IHttpMessageHandlerBuilderFilter>(probe);

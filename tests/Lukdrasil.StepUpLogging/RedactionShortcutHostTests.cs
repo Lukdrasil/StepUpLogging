@@ -173,8 +173,8 @@ public class RedactionShortcutHostTests
     {
         var settings = new Dictionary<string, string?>
         {
-            ["SerilogStepUp:RedactLogEventProperties"] = "true",
-            ["SerilogStepUp:RedactionRegexes:0"] = "token=[^&]+",
+            ["StepUp:RedactLogEventProperties"] = "true",
+            ["StepUp:RedactionRegexes:0"] = "token=[^&]+",
             ["Logging:LogLevel:Default"] = "Trace",
             ["Serilog:Using:0"] = typeof(KeyedCaptureSink).Assembly.GetName().Name,
         };

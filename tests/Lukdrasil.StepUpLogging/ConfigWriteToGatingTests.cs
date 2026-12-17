@@ -37,10 +37,10 @@ public class ConfigWriteToGatingTests
             var builder = Host.CreateApplicationBuilder();
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["SerilogStepUp:EnableOtlpExporter"] = "false",
-                ["SerilogStepUp:EnablePreErrorBuffering"] = "true",
-                ["SerilogStepUp:BaseLevel"] = "Warning",
-                ["SerilogStepUp:StepUpLevel"] = "Information",
+                ["StepUp:EnableOtlpExporter"] = "false",
+                ["StepUp:EnablePreErrorBuffering"] = "true",
+                ["StepUp:BaseLevel"] = "Warning",
+                ["StepUp:StepUpLevel"] = "Information",
                 ["Serilog:Using:0"] = "Serilog.Sinks.File",
                 ["Serilog:WriteTo:0:Name"] = "File",
                 ["Serilog:WriteTo:0:Args:path"] = tempFile,
@@ -89,10 +89,10 @@ public class ConfigWriteToGatingTests
             var builder = Host.CreateApplicationBuilder();
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["SerilogStepUp:EnableOtlpExporter"] = "false",
-                ["SerilogStepUp:Mode"] = "Auto",
-                ["SerilogStepUp:BaseLevel"] = "Information",
-                ["SerilogStepUp:StepUpLevel"] = "Information",
+                ["StepUp:EnableOtlpExporter"] = "false",
+                ["StepUp:Mode"] = "Auto",
+                ["StepUp:BaseLevel"] = "Information",
+                ["StepUp:StepUpLevel"] = "Information",
                 ["Serilog:Using:0"] = "Serilog.Sinks.File",
                 ["Serilog:WriteTo:0:Name"] = "File",
                 ["Serilog:WriteTo:0:Args:path"] = tempFile,
@@ -126,10 +126,10 @@ public class ConfigWriteToGatingTests
             var builder = Host.CreateApplicationBuilder();
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["SerilogStepUp:EnableOtlpExporter"] = "false",
-                ["SerilogStepUp:Mode"] = "Diagnostic",
-                ["SerilogStepUp:BaseLevel"] = "Information",
-                ["SerilogStepUp:StepUpLevel"] = "Information",
+                ["StepUp:EnableOtlpExporter"] = "false",
+                ["StepUp:Mode"] = "Diagnostic",
+                ["StepUp:BaseLevel"] = "Information",
+                ["StepUp:StepUpLevel"] = "Information",
                 ["Serilog:Using:0"] = "Serilog.Sinks.File",
                 ["Serilog:WriteTo:0:Name"] = "File",
                 ["Serilog:WriteTo:0:Args:path"] = tempFile,
@@ -164,10 +164,10 @@ public class ConfigWriteToGatingTests
             var builder = Host.CreateApplicationBuilder();
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["SerilogStepUp:EnableOtlpExporter"] = "false",
-                ["SerilogStepUp:Mode"] = mode,
-                ["SerilogStepUp:BaseLevel"] = "Information",
-                ["SerilogStepUp:StepUpLevel"] = "Information",
+                ["StepUp:EnableOtlpExporter"] = "false",
+                ["StepUp:Mode"] = mode,
+                ["StepUp:BaseLevel"] = "Information",
+                ["StepUp:StepUpLevel"] = "Information",
                 ["Serilog:Using:0"] = "Serilog.Sinks.File",
                 ["Serilog:WriteTo:0:Name"] = "File",
                 ["Serilog:WriteTo:0:Args:path"] = tempFile,
@@ -234,8 +234,8 @@ public class ConfigWriteToGatingTests
             var builder = TestHosts.NewBuilder();
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["SerilogStepUp:EnablePreErrorBuffering"] = "false",
-                ["SerilogStepUp:BaseLevel"] = "Warning",
+                ["StepUp:EnablePreErrorBuffering"] = "false",
+                ["StepUp:BaseLevel"] = "Warning",
                 ["Serilog:Using:0"] = "Serilog.Sinks.File",
                 ["Serilog:WriteTo:0:Name"] = "File",
                 ["Serilog:WriteTo:0:Args:path"] = tempFile,
@@ -366,10 +366,10 @@ public class ConfigWriteToGatingTests
             var builder = Host.CreateApplicationBuilder();
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["SerilogStepUp:EnableOtlpExporter"] = "false",
-                ["SerilogStepUp:EnablePreErrorBuffering"] = "false",
-                ["SerilogStepUp:BaseLevel"] = "Warning",
-                ["SerilogStepUp:StepUpLevel"] = "Information",
+                ["StepUp:EnableOtlpExporter"] = "false",
+                ["StepUp:EnablePreErrorBuffering"] = "false",
+                ["StepUp:BaseLevel"] = "Warning",
+                ["StepUp:StepUpLevel"] = "Information",
                 ["Serilog:Using:0"] = "Serilog.Sinks.File",
                 ["Serilog:WriteTo:0:Name"] = "File",
                 ["Serilog:WriteTo:0:Args:path"] = tempFile,

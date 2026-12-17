@@ -16,7 +16,7 @@ Part of the [Lukdrasil.StepUpLogging](../README.md) documentation.
   ```
 
 - **Set `OTEL_EXPORTER_OTLP_TIMEOUT` low.** Max milliseconds per OTLP export (default `10000`). Host disposal flushes two loggers, so with a silent collector exit takes about twice that. Use `OTEL_EXPORTER_OTLP_TIMEOUT=1000` to exit within seconds (ADR 0036).
-- **Turn off the startup summary.** `SerilogStepUp__WriteStartupSummary=false` drops the one `Information` line per command, and its OTLP export when nothing else logs. Unknown keys and no-effect options still warn.
+- **Turn off the startup summary.** `StepUp__WriteStartupSummary=false` drops the one `Information` line per command, and its OTLP export when nothing else logs. Unknown keys and no-effect options still warn.
 - **A size-limited text file** needs a `Serilog:WriteTo` File sink. `logFilePath` gives compact JSON, daily, 30 files, no size limit. `shared: true` lets several tool processes share one file:
 
   ```json

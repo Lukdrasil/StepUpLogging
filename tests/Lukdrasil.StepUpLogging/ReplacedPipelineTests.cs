@@ -142,8 +142,8 @@ public class ReplacedPipelineTests : IDisposable
         var builder = Host.CreateApplicationBuilder();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["SerilogStepUp:EnableOtlpExporter"] = "false",
-            ["SerilogStepUp:EnableConsoleLogging"] = "false",
+            ["StepUp:EnableOtlpExporter"] = "false",
+            ["StepUp:EnableConsoleLogging"] = "false",
         });
         return builder;
     }
@@ -154,8 +154,8 @@ public class ReplacedPipelineTests : IDisposable
         builder.WebHost.UseTestServer();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["SerilogStepUp:EnableOtlpExporter"] = "false",
-            ["SerilogStepUp:EnableConsoleLogging"] = "false",
+            ["StepUp:EnableOtlpExporter"] = "false",
+            ["StepUp:EnableConsoleLogging"] = "false",
         });
         return builder;
     }

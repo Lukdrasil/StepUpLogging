@@ -60,9 +60,9 @@ public class ForeignCompletionEventTests
             builder.WebHost.UseTestServer();
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["SerilogStepUp:EnableOtlpExporter"] = "false",
-                ["SerilogStepUp:EnableConsoleLogging"] = "false",
-                ["SerilogStepUp:ExcludePaths:0"] = "/health",
+                ["StepUp:EnableOtlpExporter"] = "false",
+                ["StepUp:EnableConsoleLogging"] = "false",
+                ["StepUp:ExcludePaths:0"] = "/health",
                 ["Serilog:Using:0"] = typeof(KeyedCaptureSink).Assembly.GetName().Name,
                 ["Serilog:WriteTo:0:Name"] = nameof(KeyedCaptureSink.StepUpCapture),
                 ["Serilog:WriteTo:0:Args:key"] = captureKey,

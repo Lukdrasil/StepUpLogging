@@ -6,6 +6,11 @@ Releases from 1.8.0 onward are recorded here. Entries backfilled from each relea
 `PackageReleaseNotes` and, where those were not updated per release, from the commits between tags.
 Tags before 1.8.0 predate this file.
 
+## [10.4.0] - 2026-12-17
+
+### Changed
+- **The options section is named `StepUp`.** `AddStepUpLogging()` binds the options from `StepUp` instead of `SerilogStepUp`, so the environment variables are `StepUp__BaseLevel` and so on, no longer easy to confuse with Serilog's own `Serilog__*`. `SerilogStepUp` is deprecated but still read: when no key is set under `StepUp`, the options come from `SerilogStepUp` and the startup report writes a Warning telling you to rename it. When both sections are set, only `StepUp` is read, whole, and a Warning says `SerilogStepUp` is ignored; the two are never merged key by key, so a list option never mixes entries of both. Validation failures and unknown-key Warnings name the section actually read. A `configSectionName` you pass, `"SerilogStepUp"` included, is read as given, with no fallback and no Warning. See MIGRATION.md.
+
 ## [10.3.0] - 2026-12-16
 
 ### Changed

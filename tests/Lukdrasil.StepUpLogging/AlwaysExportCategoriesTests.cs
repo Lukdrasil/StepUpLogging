@@ -13,7 +13,7 @@ public class AlwaysExportCategoriesTests
     public void ListedInformationAtBaseLevelWarning_ThenErrorInSameTrace_IsExportedExactlyOnce()
     {
         var (counts, _) = Run(
-            new() { ["SerilogStepUp:AlwaysExportCategories:0"] = LifetimeCategory },
+            new() { ["StepUp:AlwaysExportCategories:0"] = LifetimeCategory },
             logger =>
             {
                 logger.ForContext("SourceContext", LifetimeCategory).Information("{Token}", "ALWAYS_EXPORT_LIFETIME_INFO");
@@ -28,7 +28,7 @@ public class AlwaysExportCategoriesTests
     public void ListedInformationAtBaseLevelWarning_WithoutError_IsExported()
     {
         var (counts, _) = Run(
-            new() { ["SerilogStepUp:AlwaysExportCategories:0"] = LifetimeCategory },
+            new() { ["StepUp:AlwaysExportCategories:0"] = LifetimeCategory },
             logger => logger.ForContext("SourceContext", LifetimeCategory).Information("{Token}", "ALWAYS_EXPORT_LIFETIME_ALONE"),
             "ALWAYS_EXPORT_LIFETIME_ALONE");
 
@@ -39,7 +39,7 @@ public class AlwaysExportCategoriesTests
     public void NonListedInformationAtBaseLevelWarning_IsNotExportedOrMarked()
     {
         var (counts, collector) = Run(
-            new() { ["SerilogStepUp:AlwaysExportCategories:0"] = LifetimeCategory },
+            new() { ["StepUp:AlwaysExportCategories:0"] = LifetimeCategory },
             logger => logger.ForContext("SourceContext", "MyApp.Orders").Information("{Token}", "ALWAYS_EXPORT_OTHER_INFO"),
             "ALWAYS_EXPORT_OTHER_INFO");
 
@@ -53,9 +53,9 @@ public class AlwaysExportCategoriesTests
         var (counts, collector) = Run(
             new()
             {
-                ["SerilogStepUp:AlwaysExportCategories:0"] = LifetimeCategory,
-                ["SerilogStepUp:RedactLogEventProperties"] = "true",
-                ["SerilogStepUp:RedactionRegexes:0"] = "token=[^&]+",
+                ["StepUp:AlwaysExportCategories:0"] = LifetimeCategory,
+                ["StepUp:RedactLogEventProperties"] = "true",
+                ["StepUp:RedactionRegexes:0"] = "token=[^&]+",
             },
             logger => logger.ForContext("SourceContext", LifetimeCategory).Information("started with {Secret}", "token=super-secret"),
             "super-secret", "started with");
@@ -85,8 +85,8 @@ public class AlwaysExportCategoriesTests
         var (counts, collector) = Run(
             new()
             {
-                ["SerilogStepUp:AlwaysExportCategories:0"] = "",
-                ["SerilogStepUp:AlwaysExportCategories:1"] = "   ",
+                ["StepUp:AlwaysExportCategories:0"] = "",
+                ["StepUp:AlwaysExportCategories:1"] = "   ",
             },
             logger => logger.ForContext("SourceContext", ".Dotted").Information("{Token}", "ALWAYS_EXPORT_BLANK"),
             "ALWAYS_EXPORT_BLANK");
